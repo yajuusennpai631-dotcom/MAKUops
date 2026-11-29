@@ -113,3 +113,10 @@ button{font:inherit}
 .railway-history-main small{font-size:9px;color:#9a9faa;margin-top:4px}
 .railway-history-row time{font-size:9px;color:#9a9faa;white-space:nowrap}
 @media(max-width:700px){.railway-history-row{grid-template-columns:48px minmax(0,1fr)}.railway-history-row time{grid-column:2}}
+
+.monitor-status.monitor-online{color:#278b68}
+.monitor-status.monitor-online i{background:#28a879}
+.monitor-status.monitor-offline{color:#c34f4a}
+.monitor-status.monitor-offline i{background:#df625c}
+.monitor-status.monitor-unknown{color:#9298a3}
+.monitor-status.monitor-unknown i{background:#b9bec7}
