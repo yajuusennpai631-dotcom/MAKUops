@@ -311,7 +311,7 @@ export async function recordBotCommandMetrics(
                WITH ORDINALITY AS counts(old_count, new_count, position)
              ORDER BY position
            ),
-           error_types = (
+           error_types = COALESCE((
              SELECT jsonb_object_agg(error_name, total_count)
              FROM (
                SELECT error_name, SUM(error_count)::int AS total_count
@@ -324,7 +324,7 @@ export async function recordBotCommandMetrics(
                ) error_rows
                GROUP BY error_name
              ) error_totals
-           )`,
+           ), '{}'::jsonb)`,
         [
           metric.name,
           metric.invocations,
