@@ -208,7 +208,7 @@ async function sendIncidentNotification(incident: {
           fields: [
             { name: "Service", value: "MAKUMAKUBOTmini", inline: true },
             { name: "Status", value: incident.statusLabel ?? "障害検知", inline: true },
-            { name: "発生日時", value: new Date(incident.openedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) },
+            { name: incident.statusLabel === "復旧" ? "復旧日時" : "発生日時", value: new Date(incident.openedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) },
           ],
           footer: { text: `Incident #${incident.id}` },
         }],
