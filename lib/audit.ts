@@ -176,6 +176,7 @@ export type BotCommandMetricInput = {
   totalDurationMs: number;
   maxDurationMs: number;
   durationBuckets: number[];
+  errorTypes: Record<string, number>;
 };
 
 async function ensureCommandMonitorTables() {
@@ -200,8 +201,11 @@ async function ensureCommandMonitorTables() {
         total_duration_ms BIGINT NOT NULL,
         max_duration_ms INTEGER NOT NULL,
         duration_buckets INTEGER[] NOT NULL,
+        error_types JSONB NOT NULL DEFAULT '{}'::jsonb,
         UNIQUE (service_key, command_name, bucket_at)
       );
+      ALTER TABLE makuops_command_metrics
+        ADD COLUMN IF NOT EXISTS error_types JSONB NOT NULL DEFAULT '{}'::jsonb;
       CREATE INDEX IF NOT EXISTS makuops_command_metrics_time_idx
         ON makuops_command_metrics (service_key, bucket_at DESC);
     `).then(() => undefined).catch((error) => {
@@ -304,7 +308,22 @@ export async function recordBotCommandMetrics(
            duration_buckets = ARRAY(
              SELECT old_count + new_count
              FROM unnest(makuops_command_metrics.duration_buckets, EXCLUDED.duration_buckets)
-               AS counts(old_count, new_count)
+               WITH ORDINALITY AS counts(old_count, new_count, position)
+             ORDER BY position
+           ),
+           error_types = (
+             SELECT jsonb_object_agg(error_name, total_count)
+             FROM (
+               SELECT error_name, SUM(error_count)::int AS total_count
+               FROM (
+                 SELECT key AS error_name, value::int AS error_count
+                 FROM jsonb_each_text(makuops_command_metrics.error_types)
+                 UNION ALL
+                 SELECT key AS error_name, value::int AS error_count
+                 FROM jsonb_each_text(EXCLUDED.error_types)
+               ) error_rows
+               GROUP BY error_name
+             ) error_totals
            )`,
         [
           metric.name,
@@ -314,6 +333,7 @@ export async function recordBotCommandMetrics(
           metric.totalDurationMs,
           metric.maxDurationMs,
           metric.durationBuckets,
+          JSON.stringify(metric.errorTypes),
         ],
       );
     }
@@ -362,6 +382,7 @@ export async function getBotCommandMonitorDetails(days: 1 | 7 | 30) {
               SUM(duration_buckets[8])::int AS b8,
               SUM(duration_buckets[9])::int AS b9,
               SUM(duration_buckets[10])::int AS b10,
+              array_agg(error_types) AS "errorTypes",
               MAX(bucket_at) AS "lastExecutedAt"
        FROM makuops_command_metrics
        WHERE service_key = 'makumakubotmini'
@@ -395,6 +416,12 @@ export async function getBotCommandMonitorDetails(days: 1 | 7 | 30) {
     const successes = Number(row?.successes ?? 0);
     const failures = Number(row?.failures ?? 0);
     const buckets = row ? Array.from({ length: 10 }, (_, i) => Number(row[`b${i + 1}`] ?? 0)) : [];
+    const errorTypes: Record<string, number> = {};
+    for (const item of (row?.errorTypes as Record<string, number>[] | undefined) ?? []) {
+      for (const [errorName, count] of Object.entries(item ?? {})) {
+        errorTypes[errorName] = (errorTypes[errorName] ?? 0) + Number(count);
+      }
+    }
     const p95Target = Math.ceil(invocations * 0.95);
     let cumulative = 0;
     let p95DurationMs: number | null = null;
@@ -417,6 +444,7 @@ export async function getBotCommandMonitorDetails(days: 1 | 7 | 30) {
       averageDurationMs: invocations ? Math.round(Number(row?.totalDurationMs ?? 0) / invocations) : null,
       maxDurationMs: row ? Number(row.maxDurationMs) : null,
       p95DurationMs,
+      errorTypes,
       status: !invocations ? "unobserved" : failures ? "warning" : "healthy",
     };
   });
