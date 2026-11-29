@@ -75,7 +75,7 @@ export default function BotDetailPanel() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/monitoring/makumakubotmini?days=${commandRange}`, { cache: "no-store" });
+      const response = await fetch(`/api/monitoring/makumakubotmini?days=${range}&commandDays=${commandRange}`, { cache: "no-store" });
       if (!response.ok) throw new Error("監視データを取得できませんでした");
       setData(await response.json());
     } catch (e) {
