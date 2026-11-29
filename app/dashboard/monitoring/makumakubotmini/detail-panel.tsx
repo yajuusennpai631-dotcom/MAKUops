@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Bell, CheckCircle2, Clock3, RefreshCw, Server } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bell, CheckCircle2, Clock3, RefreshCw, Server } from "lucide-react";
 
 type Incident = {
   id: string;
