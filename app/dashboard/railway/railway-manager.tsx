@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, RefreshCw, Server, Rocket, RotateCcw, Trash2, Plus, Clock3 } from "lucide-react";
+import { ArrowLeft, RefreshCw, Server, Rocket, Trash2, Plus, Clock3, Square } from "lucide-react";
 
 type Project = { id: string; name: string };
 type Resource = { id: string; name: string };
@@ -38,7 +38,6 @@ export default function RailwayManager() {
   const [notice, setNotice] = useState("");
   const [variableName, setVariableName] = useState("");
   const [variableValue, setVariableValue] = useState("");
-  const [rollbackId, setRollbackId] = useState("");
 
   const selectedService = useMemo(
     () => project?.services.find((service) => service.id === serviceId),
@@ -93,7 +92,6 @@ export default function RailwayManager() {
       if (!response.ok) throw new Error(result.error || "サービス情報を取得できません");
       setProject(result.project);
       setDetails(result.details);
-      setRollbackId(result.details.deployments.find((deployment: Deployment) => deployment.canRollback)?.id ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "サービス情報を取得できません");
     }
@@ -107,7 +105,9 @@ export default function RailwayManager() {
     if (!projectId || !environmentId || !serviceId) return;
     const labels: Record<string, string> = {
       restart: "サービスを再起動します。短時間の停止が発生する可能性があります。",
-      redeploy: "現在のデプロイを再デプロイします。",
+      redeploy: "選択したデプロイを再デプロイします。",
+      stop: "実行中のデプロイを停止します。",
+      cancel: "ビルド中または待機中のデプロイをキャンセルします。",
       rollback: "選択したデプロイへロールバックします。",
       "variable-upsert": "環境変数を保存します。値は画面に再表示されません。",
       "variable-delete": "選択した環境変数を削除します。",
@@ -176,7 +176,7 @@ export default function RailwayManager() {
 
             <section className="railway-card">
               <div className="railway-card-heading"><div><h2>デプロイ履歴</h2><p>直近15件。実行可能なデプロイのみ操作できます。</p></div><Clock3 size={18} /></div>
-              {details.deployments.length ? <div className="railway-deploy-list">{details.deployments.map((deployment) => <div className="railway-deploy-row" key={deployment.id}><div><strong>{deployment.status}</strong><small>{new Date(deployment.createdAt).toLocaleString("ja-JP")}</small></div><code>{deployment.id.slice(0, 8)}</code><div className="railway-deploy-buttons">{deployment.canRedeploy && <button disabled={busy} onClick={() => void runAction("redeploy", { deploymentId: deployment.id })}>再デプロイ</button>}{deployment.canRollback && <button disabled={busy} onClick={() => { setRollbackId(deployment.id); void runAction("rollback", { deploymentId: deployment.id }); }}>ロールバック</button>}</div></div>)}</div> : <p className="railway-muted">デプロイ履歴はありません。</p>}
+              {details.deployments.length ? <div className="railway-deploy-list">{details.deployments.map((deployment) => <div className="railway-deploy-row" key={deployment.id}><div><strong>{deployment.status}</strong><small>{new Date(deployment.createdAt).toLocaleString("ja-JP")}</small></div><code>{deployment.id.slice(0, 8)}</code><div className="railway-deploy-buttons">{deployment.canRedeploy && <button disabled={busy} onClick={() => void runAction("redeploy", { deploymentId: deployment.id })}>再デプロイ</button>}{deployment.canRollback && <button disabled={busy} onClick={() => void runAction("rollback", { deploymentId: deployment.id })}>ロールバック</button>}{deployment.status === "SUCCESS" && <button disabled={busy} onClick={() => void runAction("stop", { deploymentId: deployment.id })}><Square size={13} /> 停止</button>}{["BUILDING", "DEPLOYING", "QUEUED", "WAITING", "INITIALIZING"].includes(deployment.status) && <button disabled={busy} onClick={() => void runAction("cancel", { deploymentId: deployment.id })}>キャンセル</button>}</div></div>)}</div> : <p className="railway-muted">デプロイ履歴はありません。</p>}
             </section>
 
             <section className="railway-card">
