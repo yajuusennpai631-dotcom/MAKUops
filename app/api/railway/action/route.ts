@@ -6,14 +6,14 @@ import {
   railwayGraphql,
 } from "@/lib/railway";
 
-async function isAdmin(request: NextRequest) {
+async function getAdminDiscordId(request: NextRequest): Promise<string | null> {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
   const discordId = token?.sub;
   const allowedIds = (process.env.ADMIN_DISCORD_IDS ?? "")
     .split(",")
     .map((id) => id.trim())
     .filter(Boolean);
-  return typeof discordId === "string" && allowedIds.includes(discordId);
+  return typeof discordId === "string" && allowedIds.includes(discordId) ? discordId : null;
 }
 
 type ServiceSettings = {
@@ -39,7 +39,8 @@ type ActionBody = {
 };
 
 export async function POST(request: NextRequest) {
-  if (!(await isAdmin(request))) {
+  const actorDiscordId = await getAdminDiscordId(request);
+  if (!actorDiscordId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -57,6 +58,30 @@ export async function POST(request: NextRequest) {
 
     const project = await assertServiceEnvironment(projectId, environmentId, serviceId);
     const selectedService = project.services.find((service) => service.id === serviceId);
+    const auditedResponse = async (
+      payload: Record<string, unknown>,
+      summary: string,
+      targetId: string | null = deploymentId ?? null,
+      serviceName: string | null = selectedService?.name ?? null,
+    ) => {
+      let auditWarning: string | undefined;
+      try {
+        await recordOperation({
+          actorDiscordId,
+          projectId,
+          environmentId,
+          serviceId,
+          serviceName,
+          action: action ?? "unknown",
+          targetId,
+          summary,
+          success: true,
+        });
+      } catch {
+        auditWarning = "操作は完了しましたが、操作履歴の保存に失敗しました。";
+      }
+      return NextResponse.json({ ...payload, ...(auditWarning ? { auditWarning } : {}) });
+    };
 
     if (action === "service-delete") {
       if (!selectedService || confirmName !== selectedService.name) {
@@ -66,10 +91,10 @@ export async function POST(request: NextRequest) {
         `mutation DeleteService($id: String!) { serviceDelete(id: $id) }`,
         { id: serviceId },
       );
-      return NextResponse.json({
+      return auditedResponse({
         ok: true,
         message: `Service "${selectedService.name}" was deleted from the project. Any attached volumes are retained separately by Railway.`,
-      });
+      }, "サービスを削除");
     }
 
     if (action === "service-rename") {
@@ -82,7 +107,7 @@ export async function POST(request: NextRequest) {
         }`,
         { id: serviceId, input: { name: name.trim() } },
       );
-      return NextResponse.json({ ok: true, message: `Service renamed to ${data.serviceUpdate.name}` });
+      return auditedResponse({ ok: true, message: `Service renamed to ${data.serviceUpdate.name}` }, "サービス名を変更", null, data.serviceUpdate.name);
     }
 
     if (action === "service-settings") {
@@ -131,7 +156,7 @@ export async function POST(request: NextRequest) {
         }`,
         { serviceId, environmentId, input: settings },
       );
-      return NextResponse.json({ ok: true, message: "Service settings updated. Some changes apply on the next deployment." });
+      return auditedResponse({ ok: true, message: "Service settings updated. Some changes apply on the next deployment." }, `サービス設定を更新（${Object.keys(settings).join(", ")}）`);
     }
 
     if (action === "restart") {
@@ -143,7 +168,7 @@ export async function POST(request: NextRequest) {
         `mutation RestartDeployment($id: String!) { deploymentRestart(id: $id) }`,
         { id: details.instance.latestDeployment.id },
       );
-      return NextResponse.json({ ok: true, message: "Service restart requested" });
+      return auditedResponse({ ok: true, message: "Service restart requested" }, "サービスを再起動", details.instance.latestDeployment.id);
     }
 
     if (action === "redeploy") {
@@ -156,7 +181,7 @@ export async function POST(request: NextRequest) {
           `mutation RedeployDeployment($id: String!) { deploymentRedeploy(id: $id) { id } }`,
           { id: deploymentId },
         );
-        return NextResponse.json({ ok: true, deploymentId: data.deploymentRedeploy.id });
+        return auditedResponse({ ok: true, deploymentId: data.deploymentRedeploy.id }, "デプロイを再実行", data.deploymentRedeploy.id);
       }
       const data = await railwayGraphql<{ serviceInstanceRedeploy: string }>(
         `mutation RedeployService($serviceId: String!, $environmentId: String!) {
@@ -164,7 +189,7 @@ export async function POST(request: NextRequest) {
         }`,
         { serviceId, environmentId },
       );
-      return NextResponse.json({ ok: true, deploymentId: data.serviceInstanceRedeploy });
+      return auditedResponse({ ok: true, deploymentId: data.serviceInstanceRedeploy }, "最新デプロイを再実行", data.serviceInstanceRedeploy);
     }
 
     if (action === "stop" || action === "cancel") {
@@ -187,7 +212,7 @@ export async function POST(request: NextRequest) {
         `mutation DeploymentAction($id: String!) { ${mutation}(id: $id) }`,
         { id: deploymentId },
       );
-      return NextResponse.json({ ok: true, message: action === "stop" ? "Deployment stop requested" : "Deployment cancellation requested" });
+      return auditedResponse({ ok: true, message: action === "stop" ? "Deployment stop requested" : "Deployment cancellation requested" }, action === "stop" ? "デプロイを停止" : "デプロイをキャンセル", deploymentId);
     }
 
     if (action === "rollback") {
@@ -204,7 +229,7 @@ export async function POST(request: NextRequest) {
         }`,
         { id: deploymentId },
       );
-      return NextResponse.json({ ok: true, deploymentId: data.deploymentRollback.id });
+      return auditedResponse({ ok: true, deploymentId: data.deploymentRollback.id }, "デプロイをロールバック", data.deploymentRollback.id);
     }
 
     if (action === "variable-upsert") {
@@ -215,7 +240,7 @@ export async function POST(request: NextRequest) {
         `mutation UpsertVariable($input: VariableUpsertInput!) { variableUpsert(input: $input) }`,
         { input: { projectId, environmentId, serviceId, name, value } },
       );
-      return NextResponse.json({ ok: true, message: "Variable saved" });
+      return auditedResponse({ ok: true, message: "Variable saved" }, `環境変数 ${name} を保存`, null);
     }
 
     if (action === "variable-delete") {
@@ -226,7 +251,7 @@ export async function POST(request: NextRequest) {
         `mutation DeleteVariable($input: VariableDeleteInput!) { variableDelete(input: $input) }`,
         { input: { projectId, environmentId, serviceId, name } },
       );
-      return NextResponse.json({ ok: true, message: "Variable deleted" });
+      return auditedResponse({ ok: true, message: "Variable deleted" }, `環境変数 ${name} を削除`, null);
     }
 
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
