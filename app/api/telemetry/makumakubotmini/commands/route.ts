@@ -46,6 +46,7 @@ export async function POST(request: NextRequest) {
     if (!raw || typeof raw !== "object") return NextResponse.json({ error: "Invalid metric" }, { status: 400 });
     const item = raw as Record<string, unknown>;
     const buckets = item.duration_buckets;
+    const rawErrorTypes = item.error_types;
     if (
       typeof item.name !== "string" || !item.name.length || item.name.length > 100 ||
       !isCount(item.invocations, 10000000) ||
@@ -54,6 +55,11 @@ export async function POST(request: NextRequest) {
       !isCount(item.total_duration_ms, 600000000000) ||
       !isCount(item.max_duration_ms, 600000) ||
       !Array.isArray(buckets) || buckets.length !== 10 || !buckets.every((value) => isCount(value, 10000000)) ||
+      !rawErrorTypes || typeof rawErrorTypes !== "object" || Array.isArray(rawErrorTypes) ||
+      Object.keys(rawErrorTypes as object).length > 20 ||
+      !Object.entries(rawErrorTypes as Record<string, unknown>).every(([name, count]) =>
+        /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) && isCount(count, 10000000)
+      ) ||
       Number(item.successes) + Number(item.failures) !== Number(item.invocations) ||
       buckets.reduce((sum: number, value: number) => sum + value, 0) !== Number(item.invocations)
     ) {
@@ -67,6 +73,7 @@ export async function POST(request: NextRequest) {
       totalDurationMs: Number(item.total_duration_ms),
       maxDurationMs: Number(item.max_duration_ms),
       durationBuckets: buckets.map(Number),
+      errorTypes: Object.fromEntries(Object.entries(rawErrorTypes as Record<string, number>).map(([name, count]) => [name, Number(count)])),
     });
   }
 
