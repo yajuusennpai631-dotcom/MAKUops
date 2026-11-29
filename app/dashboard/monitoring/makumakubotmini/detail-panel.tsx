@@ -94,7 +94,7 @@ export default function BotDetailPanel() {
           </div>
         </div>
         <div className="bot-detail-metrics compact">
-          <article><span>推定稼働率</span><strong>{details?.uptimeRate == null ? "—" : `${details.successRate}%`}</strong></article>
+          <article><span>推定稼働率</span><strong>{details?.uptimeRate == null ? "—" : `${details.uptimeRate}%`}</strong></article>
           <article><span>受信サンプル</span><strong>{details?.sampleCount ?? 0}</strong></article>
           <article><span>平均Ping</span><strong>{details?.averageLatencyMs == null ? "—" : `${details.averageLatencyMs} ms`}</strong></article>
           <article><span>最大Ping</span><strong>{details?.maxLatencyMs == null ? "—" : `${details.maxLatencyMs} ms`}</strong></article>
@@ -103,7 +103,7 @@ export default function BotDetailPanel() {
           {(details?.daily ?? []).map((day) => (
             <div className="bot-chart-column" key={day.day}>
               <div className="bot-chart-track"><div className="bot-chart-bar" style={{ height: `${day.uptimeRate ?? 0}%` }} /></div>
-              <strong>{day.successRate == null ? "—" : `${day.successRate}%`}</strong>
+              <strong>{day.uptimeRate == null ? "—" : `${day.uptimeRate}%`}</strong>
               <small>{formatDay(day.day)}</small>
             </div>
           ))}
