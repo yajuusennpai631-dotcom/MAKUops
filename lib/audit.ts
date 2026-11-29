@@ -30,6 +30,7 @@ const globalForPool = globalThis as typeof globalThis & {
   makuopsAuditPool?: Pool;
   makuopsAuditReady?: Promise<void>;
   makuopsMonitorReady?: Promise<void>;
+  makuopsCommandMonitorReady?: Promise<void>;
 };
 
 function getPool() {
@@ -179,30 +180,36 @@ export type BotCommandMetricInput = {
 
 async function ensureCommandMonitorTables() {
   const pool = await ensureMonitorTable();
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS makuops_command_registry (
-      service_key TEXT NOT NULL,
-      command_name TEXT NOT NULL,
-      first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY (service_key, command_name)
-    );
-    CREATE TABLE IF NOT EXISTS makuops_command_metrics (
-      id BIGSERIAL PRIMARY KEY,
-      service_key TEXT NOT NULL,
-      command_name TEXT NOT NULL,
-      bucket_at TIMESTAMPTZ NOT NULL,
-      invocations INTEGER NOT NULL,
-      successes INTEGER NOT NULL,
-      failures INTEGER NOT NULL,
-      total_duration_ms BIGINT NOT NULL,
-      max_duration_ms INTEGER NOT NULL,
-      duration_buckets INTEGER[] NOT NULL,
-      UNIQUE (service_key, command_name, bucket_at)
-    );
-    CREATE INDEX IF NOT EXISTS makuops_command_metrics_time_idx
-      ON makuops_command_metrics (service_key, bucket_at DESC);
-  `);
+  if (!globalForPool.makuopsCommandMonitorReady) {
+    globalForPool.makuopsCommandMonitorReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS makuops_command_registry (
+        service_key TEXT NOT NULL,
+        command_name TEXT NOT NULL,
+        first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (service_key, command_name)
+      );
+      CREATE TABLE IF NOT EXISTS makuops_command_metrics (
+        id BIGSERIAL PRIMARY KEY,
+        service_key TEXT NOT NULL,
+        command_name TEXT NOT NULL,
+        bucket_at TIMESTAMPTZ NOT NULL,
+        invocations INTEGER NOT NULL,
+        successes INTEGER NOT NULL,
+        failures INTEGER NOT NULL,
+        total_duration_ms BIGINT NOT NULL,
+        max_duration_ms INTEGER NOT NULL,
+        duration_buckets INTEGER[] NOT NULL,
+        UNIQUE (service_key, command_name, bucket_at)
+      );
+      CREATE INDEX IF NOT EXISTS makuops_command_metrics_time_idx
+        ON makuops_command_metrics (service_key, bucket_at DESC);
+    `).then(() => undefined).catch((error) => {
+      globalForPool.makuopsCommandMonitorReady = undefined;
+      throw error;
+    });
+  }
+  await globalForPool.makuopsCommandMonitorReady;
   return pool;
 }
 
@@ -314,7 +321,13 @@ export async function recordBotCommandMetrics(
       "DELETE FROM makuops_command_metrics WHERE service_key = 'makumakubotmini' AND bucket_at < NOW() - INTERVAL '90 days'",
     );
     await client.query("COMMIT");
-    for (const metric of metrics) await evaluateCommandIncident(metric.name);
+    for (const metric of metrics) {
+      try {
+        await evaluateCommandIncident(metric.name);
+      } catch (error) {
+        console.error("MAKUops command incident evaluation failed", error);
+      }
+    }
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
