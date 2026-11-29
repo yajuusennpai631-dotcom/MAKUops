@@ -118,14 +118,7 @@ export async function getOperationHistory(projectId: string): Promise<AuditRow[]
 }
 
 
-type BotHeartbeatInput = {
-  connected: boolean;
-  latencyMs: number | null;
-  guildCount: number;
-  version: string;
-};
-
-export async function recordBotHeartbeat(input: BotHeartbeatInput) {
+async function ensureMonitorTable() {
   const pool = getPool();
   if (!globalForPool.makuopsMonitorReady) {
     globalForPool.makuopsMonitorReady = pool.query(`
@@ -146,6 +139,18 @@ export async function recordBotHeartbeat(input: BotHeartbeatInput) {
     });
   }
   await globalForPool.makuopsMonitorReady;
+  return pool;
+}
+
+type BotHeartbeatInput = {
+  connected: boolean;
+  latencyMs: number | null;
+  guildCount: number;
+  version: string;
+};
+
+export async function recordBotHeartbeat(input: BotHeartbeatInput) {
+  const pool = await ensureMonitorTable();
   await pool.query(
     `INSERT INTO makuops_service_heartbeats
       (service_key, connected, latency_ms, guild_count, version)
@@ -159,26 +164,7 @@ export async function recordBotHeartbeat(input: BotHeartbeatInput) {
 }
 
 export async function getBotMonitorStatus() {
-  const pool = getPool();
-  if (!globalForPool.makuopsMonitorReady) {
-    globalForPool.makuopsMonitorReady = pool.query(`
-      CREATE TABLE IF NOT EXISTS makuops_service_heartbeats (
-        id BIGSERIAL PRIMARY KEY,
-        service_key TEXT NOT NULL,
-        connected BOOLEAN NOT NULL,
-        latency_ms INTEGER,
-        guild_count INTEGER NOT NULL,
-        version TEXT NOT NULL,
-        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-      CREATE INDEX IF NOT EXISTS makuops_service_heartbeats_latest_idx
-      ON makuops_service_heartbeats (service_key, received_at DESC);
-    `).then(() => undefined).catch((error) => {
-      globalForPool.makuopsMonitorReady = undefined;
-      throw error;
-    });
-  }
-  await globalForPool.makuopsMonitorReady;
+  const pool = await ensureMonitorTable();
   const result = await pool.query(
     `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
             version, received_at AS "receivedAt"
