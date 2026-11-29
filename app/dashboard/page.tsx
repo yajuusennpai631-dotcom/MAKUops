@@ -18,7 +18,7 @@ const services = [
 const navigation = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard, active: true },
   { label: "Monitoring", href: "/dashboard#monitoring", icon: Gauge },
-  { label: "Railway Manager", href: "/dashboard#railway", icon: Boxes },
+  { label: "Railway Manager", href: "/dashboard/railway", icon: Boxes },
   { label: "Code Analyzer", href: "/dashboard#analyzer", icon: Code2 },
   { label: "AI Operations", href: "/dashboard#ai-operations", icon: Activity },
 ];
@@ -100,7 +100,7 @@ export default async function DashboardPage() {
           </div>
 
           <div className="bottom-grid">
-            <section className="panel-card integration-card" id="railway"><div className="integration-icon railway-icon"><Boxes size={19} /></div><div className="integration-copy"><h3>Railway Manager</h3><p>デプロイ・ログ・サービス状態を一元管理</p></div><span className="connection-pending">未接続</span></section>
+            <Link href="/dashboard/railway" className="panel-card integration-card" id="railway"><div className="integration-icon railway-icon"><Boxes size={19} /></div><div className="integration-copy"><h3>Railway Manager</h3><p>デプロイ・ログ・サービス状態を一元管理</p></div><span className="connection-pending">接続済み</span></Link>
             <section className="panel-card integration-card" id="analyzer"><div className="integration-icon github-icon"><Github size={19} /></div><div className="integration-copy"><h3>Code Analyzer</h3><p>GitHubリポジトリのコードを解析</p></div><span className="connection-pending">未接続</span></section>
             <section className="panel-card integration-card" id="ai-operations"><div className="integration-icon ai-icon"><ShieldCheck size={19} /></div><div className="integration-copy"><h3>AI Operations</h3><p>ログ要約・異常原因の分析を支援</p></div><span className="connection-pending">未接続</span></section>
           </div>
