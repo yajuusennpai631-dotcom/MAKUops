@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { authOptions } from "@/auth";
 import SignOutButton from "./sign-out-button";
+import MonitoringPanel from "./monitoring-panel";
 
 const services = [
   { name: "MAKUMAKUBOTmini", detail: "Discord application", icon: Bot },
@@ -85,7 +86,8 @@ export default async function DashboardPage() {
             <section className="panel-card service-panel" id="monitoring">
               <div className="panel-heading"><div><h2>サービス監視</h2><p>登録したサービスの稼働状況と応答時間</p></div><span className="small-tag">MONITORING</span></div>
               <div className="service-list">
-                {services.map((service) => {
+                <MonitoringPanel />
+                {services.filter((service) => service.name !== "MAKUMAKUBOTmini").map((service) => {
                   const Icon = service.icon;
                   return <div className="service-row" key={service.name}><div className="service-icon"><Icon size={18} /></div><div className="service-name"><strong>{service.name}</strong><small>{service.detail}</small></div><span className="status-unknown"><i /> 未接続</span><span className="response-time">— ms</span></div>;
                 })}
