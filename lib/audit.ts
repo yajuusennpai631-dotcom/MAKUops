@@ -29,6 +29,7 @@ type AuditRow = {
 const globalForPool = globalThis as typeof globalThis & {
   makuopsAuditPool?: Pool;
   makuopsAuditReady?: Promise<void>;
+  makuopsMonitorReady?: Promise<void>;
 };
 
 function getPool() {
@@ -114,4 +115,91 @@ export async function getOperationHistory(projectId: string): Promise<AuditRow[]
     [projectId],
   );
   return result.rows;
+}
+
+
+type BotHeartbeatInput = {
+  connected: boolean;
+  latencyMs: number | null;
+  guildCount: number;
+  version: string;
+};
+
+export async function recordBotHeartbeat(input: BotHeartbeatInput) {
+  const pool = getPool();
+  if (!globalForPool.makuopsMonitorReady) {
+    globalForPool.makuopsMonitorReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS makuops_service_heartbeats (
+        id BIGSERIAL PRIMARY KEY,
+        service_key TEXT NOT NULL,
+        connected BOOLEAN NOT NULL,
+        latency_ms INTEGER,
+        guild_count INTEGER NOT NULL,
+        version TEXT NOT NULL,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS makuops_service_heartbeats_latest_idx
+      ON makuops_service_heartbeats (service_key, received_at DESC);
+    `).then(() => undefined).catch((error) => {
+      globalForPool.makuopsMonitorReady = undefined;
+      throw error;
+    });
+  }
+  await globalForPool.makuopsMonitorReady;
+  await pool.query(
+    `INSERT INTO makuops_service_heartbeats
+      (service_key, connected, latency_ms, guild_count, version)
+     VALUES ('makumakubotmini', $1, $2, $3, $4)`,
+    [input.connected, input.latencyMs, input.guildCount, input.version],
+  );
+  await pool.query(
+    `DELETE FROM makuops_service_heartbeats
+     WHERE service_key = 'makumakubotmini' AND received_at < NOW() - INTERVAL '30 days'`,
+  );
+}
+
+export async function getBotMonitorStatus() {
+  const pool = getPool();
+  if (!globalForPool.makuopsMonitorReady) {
+    globalForPool.makuopsMonitorReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS makuops_service_heartbeats (
+        id BIGSERIAL PRIMARY KEY,
+        service_key TEXT NOT NULL,
+        connected BOOLEAN NOT NULL,
+        latency_ms INTEGER,
+        guild_count INTEGER NOT NULL,
+        version TEXT NOT NULL,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS makuops_service_heartbeats_latest_idx
+      ON makuops_service_heartbeats (service_key, received_at DESC);
+    `).then(() => undefined).catch((error) => {
+      globalForPool.makuopsMonitorReady = undefined;
+      throw error;
+    });
+  }
+  await globalForPool.makuopsMonitorReady;
+  const result = await pool.query(
+    `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
+            version, received_at AS "receivedAt"
+     FROM makuops_service_heartbeats
+     WHERE service_key = 'makumakubotmini'
+     ORDER BY received_at DESC
+     LIMIT 1`,
+  );
+  const row = result.rows[0];
+  if (!row) {
+    return { status: "unknown" as const, lastHeartbeatAt: null, latencyMs: null, guildCount: null, version: null, ageSeconds: null };
+  }
+  const receivedAt = new Date(row.receivedAt);
+  const ageSeconds = Math.max(0, Math.floor((Date.now() - receivedAt.getTime()) / 1000));
+  const status = ageSeconds > 180 ? "offline" : row.connected ? "online" : "offline";
+  return {
+    status: status as "online" | "offline",
+    lastHeartbeatAt: receivedAt.toISOString(),
+    latencyMs: row.latencyMs === null ? null : Number(row.latencyMs),
+    guildCount: Number(row.guildCount),
+    version: row.version,
+    ageSeconds,
+  };
 }
