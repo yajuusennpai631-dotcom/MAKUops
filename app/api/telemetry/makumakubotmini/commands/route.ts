@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { BotCommandMetricInput, recordBotCommandMetrics } from "@/lib/audit";
+import { recordBotCommandMetrics, type BotCommandMetricInput } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
