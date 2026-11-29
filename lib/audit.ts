@@ -314,7 +314,7 @@ async function ensureHeartbeatTimeout(latest: { receivedAt: Date | string } | un
 
 export async function getBotMonitorStatus() {
   const pool = await ensureMonitorTable();
-  const [latestResult, sampleResult, historyResult, incidentsResult] = await Promise.all([
+  const [latestResult, sampleResult, historyResult] = await Promise.all([
     pool.query(
       `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
               version, received_at AS "receivedAt"
@@ -337,17 +337,17 @@ export async function getBotMonitorStatus() {
        ORDER BY received_at DESC
        LIMIT 24`,
     ),
-    pool.query(
-      `SELECT id::text AS id, incident_type AS type, severity, summary, details,
-              opened_at AS "openedAt", resolved_at AS "resolvedAt",
-              notification_status AS "notificationStatus"
-       FROM makuops_monitor_incidents
-       WHERE service_key = 'makumakubotmini' AND resolved_at IS NULL
-       ORDER BY opened_at DESC`,
-    ),
   ]);
   const row = latestResult.rows[0];
   await ensureHeartbeatTimeout(row);
+  const incidentsResult = await pool.query(
+    `SELECT id::text AS id, incident_type AS type, severity, summary, details,
+            opened_at AS "openedAt", resolved_at AS "resolvedAt",
+            notification_status AS "notificationStatus"
+     FROM makuops_monitor_incidents
+     WHERE service_key = 'makumakubotmini' AND resolved_at IS NULL
+     ORDER BY opened_at DESC`,
+  );
   const samples = sampleResult.rows[0];
   const totalSamples = Number(samples.total);
   const sampleSuccessRate24h = totalSamples
@@ -468,8 +468,13 @@ export async function getBotMonitorDetails(days: 7 | 30) {
     resolvedAt: item.resolvedAt ? new Date(item.resolvedAt).toISOString() : null,
   }));
   const openIncidents = incidents.filter((incident) => !incident.resolvedAt);
+  const suggestions: Record<IncidentType, string> = {
+    heartbeat_timeout: "BotのRailwayデプロイ状態、プロセスログ、MAKUOPS_HEARTBEAT_URLとMAKUOPS_HEARTBEAT_TOKENの設定を確認してください。",
+    gateway_disconnected: "Discord Gatewayへの再接続状態、BotのDiscord接続ログ、Discord側の障害情報を確認してください。",
+    high_latency: "RailwayのCPU・メモリ使用量、イベントループ負荷、外部API応答時間を確認してください。",
+  };
   const analysis = openIncidents.length
-    ? openIncidents.map((incident) => incident.details)
+    ? openIncidents.map((incident) => `${incident.details} 対応案: ${suggestions[incident.type as IncidentType]}`)
     : incidents.length
       ? [`過去${days}日間に${incidents.length}件の障害イベントが記録されています。現在、未解決の障害はありません。`]
       : [`過去${days}日間の障害イベントはありません。Heartbeatが未受信の場合、稼働率はまだ評価できません。`];
