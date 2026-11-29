@@ -4,7 +4,7 @@ import Link from "next/link";
 import {
   Activity, ArrowUpRight, Bell, Bot, Boxes, Cable, CircleHelp,
   Clock3, Code2, ExternalLink, Gauge, Github, LayoutDashboard,
-  LogOut, Radio, Server, Settings2, ShieldCheck, TriangleAlert,
+  Radio, Server, Settings2, ShieldCheck, TriangleAlert,
 } from "lucide-react";
 import { authOptions } from "@/auth";
 import SignOutButton from "./sign-out-button";
