@@ -19,9 +19,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const requestedDays = Number(request.nextUrl.searchParams.get("days") ?? "7");
-  const commandDays = requestedDays === 1 || requestedDays === 30 ? requestedDays : 7;
-  const uptimeDays = commandDays === 30 ? 30 : 7;
+  const requestedUptimeDays = Number(request.nextUrl.searchParams.get("days") ?? "7");
+  const uptimeDays = requestedUptimeDays === 30 ? 30 : 7;
+  const requestedCommandDays = Number(request.nextUrl.searchParams.get("commandDays") ?? "1");
+  const commandDays = requestedCommandDays === 7 || requestedCommandDays === 30 ? requestedCommandDays : 1;
 
   try {
     const [status, details, commandDetails] = await Promise.all([
