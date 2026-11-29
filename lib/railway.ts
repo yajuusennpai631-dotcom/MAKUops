@@ -102,6 +102,13 @@ export async function getServiceDetails(
     serviceInstance: {
       id: string;
       serviceName: string;
+      buildCommand: string | null;
+      startCommand: string | null;
+      rootDirectory: string | null;
+      healthcheckPath: string | null;
+      numReplicas: number | null;
+      restartPolicyType: string | null;
+      restartPolicyMaxRetries: number | null;
       latestDeployment: { id: string; status: string; createdAt: string } | null;
     } | null;
     deployments: {
@@ -126,6 +133,13 @@ export async function getServiceDetails(
       serviceInstance(serviceId: $serviceId, environmentId: $environmentId) {
         id
         serviceName
+        buildCommand
+        startCommand
+        rootDirectory
+        healthcheckPath
+        numReplicas
+        restartPolicyType
+        restartPolicyMaxRetries
         latestDeployment { id status createdAt }
       }
       deployments(input: $input, first: 15) {
@@ -148,6 +162,38 @@ export async function getServiceDetails(
     deployments: data.deployments.edges.map(({ node }) => node),
     variableNames: Object.keys(data.variables ?? {}).sort(),
   };
+}
+
+export async function getDeploymentLogs(
+  deploymentId: string,
+  kind: "build" | "deploy",
+  limit = 100,
+) {
+  if (kind === "build") {
+    const data = await railwayGraphql<{
+      buildLogs: { timestamp: string; message: string; severity: string | null }[];
+    }>(
+      `query BuildLogs($deploymentId: String!, $limit: Int) {
+        buildLogs(deploymentId: $deploymentId, limit: $limit) {
+          timestamp message severity
+        }
+      }`,
+      { deploymentId, limit },
+    );
+    return data.buildLogs;
+  }
+
+  const data = await railwayGraphql<{
+    deploymentLogs: { timestamp: string; message: string; severity: string | null }[];
+  }>(
+    `query DeploymentLogs($deploymentId: String!, $limit: Int) {
+      deploymentLogs(deploymentId: $deploymentId, limit: $limit) {
+        timestamp message severity
+      }
+    }`,
+    { deploymentId, limit },
+  );
+  return data.deploymentLogs;
 }
 
 export { WORKSPACE_ID };
