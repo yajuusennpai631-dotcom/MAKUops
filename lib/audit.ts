@@ -117,7 +117,6 @@ export async function getOperationHistory(projectId: string): Promise<AuditRow[]
   return result.rows;
 }
 
-
 async function ensureMonitorTable() {
   const pool = getPool();
   if (!globalForPool.makuopsMonitorReady) {
@@ -133,6 +132,24 @@ async function ensureMonitorTable() {
       );
       CREATE INDEX IF NOT EXISTS makuops_service_heartbeats_latest_idx
       ON makuops_service_heartbeats (service_key, received_at DESC);
+      CREATE TABLE IF NOT EXISTS makuops_monitor_incidents (
+        id BIGSERIAL PRIMARY KEY,
+        service_key TEXT NOT NULL,
+        incident_type TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'warning',
+        summary TEXT NOT NULL,
+        details TEXT NOT NULL,
+        opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        resolved_at TIMESTAMPTZ,
+        notification_status TEXT NOT NULL DEFAULT 'not_configured'
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS makuops_monitor_incidents_open_idx
+      ON makuops_monitor_incidents (service_key, incident_type)
+      WHERE resolved_at IS NULL;
+      CREATE INDEX IF NOT EXISTS makuops_monitor_incidents_history_idx
+      ON makuops_monitor_incidents (service_key, opened_at DESC);
+      ALTER TABLE makuops_monitor_incidents
+      ADD COLUMN IF NOT EXISTS notification_status TEXT NOT NULL DEFAULT 'not_configured';
     `).then(() => undefined).catch((error) => {
       globalForPool.makuopsMonitorReady = undefined;
       throw error;
@@ -149,6 +166,103 @@ type BotHeartbeatInput = {
   version: string;
 };
 
+type IncidentType = "heartbeat_timeout" | "gateway_disconnected" | "high_latency";
+
+const incidentText: Record<IncidentType, { title: string; summary: string; severity: string }> = {
+  heartbeat_timeout: {
+    title: "Heartbeat timeout",
+    summary: "MAKUMAKUBOTminiから180秒以上Heartbeatを受信していません。",
+    severity: "critical",
+  },
+  gateway_disconnected: {
+    title: "Discord Gateway disconnected",
+    summary: "BotからDiscord Gateway切断状態が報告されました。",
+    severity: "critical",
+  },
+  high_latency: {
+    title: "High latency",
+    summary: "直近3回連続でPingが500msを超えています。",
+    severity: "warning",
+  },
+};
+
+async function sendIncidentNotification(incident: {
+  id: string;
+  title: string;
+  summary: string;
+  severity: string;
+  openedAt: string;
+}) {
+  const webhook = process.env.MAKUOPS_DISCORD_WEBHOOK_URL;
+  if (!webhook) return "not_configured";
+  try {
+    const response = await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        embeds: [{
+          title: `MAKUops · ${incident.title}`,
+          description: incident.summary,
+          color: incident.severity === "critical" ? 0xdf625c : 0xe0a34c,
+          fields: [
+            { name: "Service", value: "MAKUMAKUBOTmini", inline: true },
+            { name: "Status", value: "障害検知", inline: true },
+            { name: "発生日時", value: new Date(incident.openedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) },
+          ],
+          footer: { text: `Incident #${incident.id}` },
+        }],
+      }),
+      signal: AbortSignal.timeout(5000),
+      cache: "no-store",
+    });
+    return response.ok ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+async function openIncident(type: IncidentType, details: string) {
+  const pool = await ensureMonitorTable();
+  const definition = incidentText[type];
+  const inserted = await pool.query<{
+    id: string;
+    openedAt: Date | string;
+  }>(
+    `INSERT INTO makuops_monitor_incidents
+      (service_key, incident_type, severity, summary, details)
+     VALUES ('makumakubotmini', $1, $2, $3, $4)
+     ON CONFLICT (service_key, incident_type) WHERE resolved_at IS NULL DO NOTHING
+     RETURNING id::text AS id, opened_at AS "openedAt"`,
+    [type, definition.severity, definition.summary, details],
+  );
+  const row = inserted.rows[0];
+  if (!row) return;
+  const openedAt = new Date(row.openedAt).toISOString();
+  const notificationStatus = await sendIncidentNotification({
+    id: row.id,
+    title: definition.title,
+    summary: details || definition.summary,
+    severity: definition.severity,
+    openedAt,
+  });
+  await pool.query(
+    "UPDATE makuops_monitor_incidents SET notification_status = $1 WHERE id = $2",
+    [notificationStatus, row.id],
+  );
+}
+
+async function resolveIncident(type: IncidentType) {
+  const pool = await ensureMonitorTable();
+  await pool.query(
+    `UPDATE makuops_monitor_incidents
+     SET resolved_at = NOW()
+     WHERE service_key = 'makumakubotmini'
+       AND incident_type = $1
+       AND resolved_at IS NULL`,
+    [type],
+  );
+}
+
 export async function recordBotHeartbeat(input: BotHeartbeatInput) {
   const pool = await ensureMonitorTable();
   await pool.query(
@@ -161,11 +275,46 @@ export async function recordBotHeartbeat(input: BotHeartbeatInput) {
     `DELETE FROM makuops_service_heartbeats
      WHERE service_key = 'makumakubotmini' AND received_at < NOW() - INTERVAL '30 days'`,
   );
+
+  if (!input.connected) {
+    await openIncident("gateway_disconnected", "Discord Gatewayへの接続が切断状態です。Bot側の接続状態を確認してください。");
+  } else {
+    await resolveIncident("gateway_disconnected");
+  }
+
+  if (input.latencyMs !== null && input.latencyMs > 500) {
+    const recent = await pool.query<{ highCount: number }>(
+      `SELECT COUNT(*)::int AS "highCount"
+       FROM (
+         SELECT latency_ms
+         FROM makuops_service_heartbeats
+         WHERE service_key = 'makumakubotmini' AND latency_ms IS NOT NULL
+         ORDER BY received_at DESC
+         LIMIT 3
+       ) recent_samples
+       WHERE latency_ms > 500`,
+    );
+    if (recent.rows[0]?.highCount === 3) {
+      await openIncident("high_latency", `直近3回のPingが500msを超過しています。最新値: ${input.latencyMs}ms`);
+    }
+  }
+  if (input.connected && (input.latencyMs === null || input.latencyMs <= 500)) {
+    await resolveIncident("high_latency");
+  }
+  await resolveIncident("heartbeat_timeout");
+}
+
+async function ensureHeartbeatTimeout(latest: { receivedAt: Date | string } | undefined) {
+  if (!latest) return;
+  const ageSeconds = Math.max(0, Math.floor((Date.now() - new Date(latest.receivedAt).getTime()) / 1000));
+  if (ageSeconds > 180) {
+    await openIncident("heartbeat_timeout", `最終Heartbeatから${ageSeconds}秒経過しています。BotプロセスとMAKUops接続設定を確認してください。`);
+  }
 }
 
 export async function getBotMonitorStatus() {
   const pool = await ensureMonitorTable();
-  const [latestResult, sampleResult, historyResult] = await Promise.all([
+  const [latestResult, sampleResult, historyResult, incidentsResult] = await Promise.all([
     pool.query(
       `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
               version, received_at AS "receivedAt"
@@ -188,8 +337,17 @@ export async function getBotMonitorStatus() {
        ORDER BY received_at DESC
        LIMIT 24`,
     ),
+    pool.query(
+      `SELECT id::text AS id, incident_type AS type, severity, summary, details,
+              opened_at AS "openedAt", resolved_at AS "resolvedAt",
+              notification_status AS "notificationStatus"
+       FROM makuops_monitor_incidents
+       WHERE service_key = 'makumakubotmini' AND resolved_at IS NULL
+       ORDER BY opened_at DESC`,
+    ),
   ]);
   const row = latestResult.rows[0];
+  await ensureHeartbeatTimeout(row);
   const samples = sampleResult.rows[0];
   const totalSamples = Number(samples.total);
   const sampleSuccessRate24h = totalSamples
@@ -198,6 +356,20 @@ export async function getBotMonitorStatus() {
   const history = historyResult.rows.reverse().map((item: { connected: boolean; receivedAt: Date | string }) => ({
     connected: item.connected,
     receivedAt: new Date(item.receivedAt).toISOString(),
+  }));
+  const incidents = incidentsResult.rows.map((item: {
+    id: string;
+    type: IncidentType;
+    severity: string;
+    summary: string;
+    details: string;
+    openedAt: Date | string;
+    resolvedAt: Date | string | null;
+    notificationStatus: string;
+  }) => ({
+    ...item,
+    openedAt: new Date(item.openedAt).toISOString(),
+    resolvedAt: item.resolvedAt ? new Date(item.resolvedAt).toISOString() : null,
   }));
   if (!row) {
     return {
@@ -210,6 +382,8 @@ export async function getBotMonitorStatus() {
       sampleSuccessRate24h,
       sampleCount24h: totalSamples,
       history,
+      incidents,
+      notificationConfigured: Boolean(process.env.MAKUOPS_DISCORD_WEBHOOK_URL),
     };
   }
   const receivedAt = new Date(row.receivedAt);
@@ -225,5 +399,93 @@ export async function getBotMonitorStatus() {
     sampleSuccessRate24h,
     sampleCount24h: totalSamples,
     history,
+    incidents,
+    notificationConfigured: Boolean(process.env.MAKUOPS_DISCORD_WEBHOOK_URL),
+  };
+}
+
+export async function getBotMonitorDetails(days: 7 | 30) {
+  const pool = await ensureMonitorTable();
+  const [dailyResult, incidentResult, currentResult] = await Promise.all([
+    pool.query(
+      `SELECT day::date::text AS day,
+              COUNT(h.id)::int AS total,
+              COUNT(h.id) FILTER (WHERE h.connected)::int AS successful,
+              ROUND(
+                COUNT(h.id) FILTER (WHERE h.connected)::numeric * 100
+                / NULLIF(COUNT(h.id), 0), 2
+              ) AS rate
+       FROM generate_series(
+         CURRENT_DATE - ($1::int - 1),
+         CURRENT_DATE,
+         INTERVAL '1 day'
+       ) AS day
+       LEFT JOIN makuops_service_heartbeats h
+         ON h.service_key = 'makumakubotmini'
+        AND h.received_at >= day
+        AND h.received_at < day + INTERVAL '1 day'
+       GROUP BY day
+       ORDER BY day`,
+      [days],
+    ),
+    pool.query(
+      `SELECT id::text AS id, incident_type AS type, severity, summary, details,
+              opened_at AS "openedAt", resolved_at AS "resolvedAt",
+              notification_status AS "notificationStatus"
+       FROM makuops_monitor_incidents
+       WHERE service_key = 'makumakubotmini'
+         AND opened_at >= NOW() - ($1::int * INTERVAL '1 day')
+       ORDER BY opened_at DESC
+       LIMIT 100`,
+      [days],
+    ),
+    pool.query(
+      `SELECT COUNT(*) FILTER (WHERE connected)::int AS connected,
+              COUNT(*)::int AS total,
+              AVG(latency_ms) AS "averageLatency",
+              MAX(latency_ms) AS "maxLatency"
+       FROM makuops_service_heartbeats
+       WHERE service_key = 'makumakubotmini'
+         AND received_at >= NOW() - ($1::int * INTERVAL '1 day')`,
+      [days],
+    ),
+  ]);
+  const current = currentResult.rows[0];
+  const total = Number(current.total);
+  const successRate = total ? Math.round((Number(current.connected) / total) * 10000) / 100 : null;
+  const incidents = incidentResult.rows.map((item: {
+    id: string;
+    type: IncidentType;
+    severity: string;
+    summary: string;
+    details: string;
+    openedAt: Date | string;
+    resolvedAt: Date | string | null;
+    notificationStatus: string;
+  }) => ({
+    ...item,
+    openedAt: new Date(item.openedAt).toISOString(),
+    resolvedAt: item.resolvedAt ? new Date(item.resolvedAt).toISOString() : null,
+  }));
+  const openIncidents = incidents.filter((incident) => !incident.resolvedAt);
+  const analysis = openIncidents.length
+    ? openIncidents.map((incident) => incident.details)
+    : incidents.length
+      ? [`過去${days}日間に${incidents.length}件の障害イベントが記録されています。現在、未解決の障害はありません。`]
+      : [`過去${days}日間の障害イベントはありません。Heartbeatが未受信の場合、稼働率はまだ評価できません。`];
+  return {
+    days,
+    successRate,
+    sampleCount: total,
+    averageLatencyMs: current.averageLatency === null ? null : Math.round(Number(current.averageLatency)),
+    maxLatencyMs: current.maxLatency === null ? null : Number(current.maxLatency),
+    daily: dailyResult.rows.map((item: { day: string; total: number; successful: number; rate: string | null }) => ({
+      day: item.day,
+      sampleCount: Number(item.total),
+      successCount: Number(item.successful),
+      successRate: item.rate === null ? null : Number(item.rate),
+    })),
+    incidents,
+    analysis,
   };
 }
