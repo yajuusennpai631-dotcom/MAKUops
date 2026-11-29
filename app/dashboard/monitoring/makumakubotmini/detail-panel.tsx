@@ -162,7 +162,7 @@ export default function BotDetailPanel() {
               <tbody>
                 {data?.commandDetails.commands.map((command) => (
                   <tr key={command.name}>
-                    <td><code>/{command.name}</code></td>
+                    <td><code>{command.name.startsWith("!") ? command.name : `/${command.name}`}</code></td>
                     <td><span className={`bot-command-state bot-command-state-${command.status}`}>{command.status === "healthy" ? "正常" : command.status === "warning" ? "要確認" : "未観測"}</span></td>
                     <td>{command.successRate == null ? "—" : `${command.successRate}%`}</td>
                     <td>{command.invocations}</td>
@@ -174,7 +174,7 @@ export default function BotDetailPanel() {
             </table>
           </div>
         )}
-        <div className="bot-command-note">計測対象：スラッシュコマンド・サブコマンド・プレフィックスコマンド。ボタンやモーダルなどのComponent操作は別途計測対象に追加します。コマンドの成功は処理が例外なく終了したことを示し、業務上の結果の正しさまでは保証しません。</div>
+        <div className="bot-command-note">計測対象：スラッシュコマンド・サブコマンド・プレフィックスコマンド（!）。ボタンやモーダルなどのComponent操作は別途計測対象に追加します。コマンドの成功は処理が例外なく終了したことを示し、業務上の結果の正しさまでは保証しません。</div>
       </section>
 
       <section className="railway-card">
