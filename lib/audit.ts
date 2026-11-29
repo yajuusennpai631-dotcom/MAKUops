@@ -165,17 +165,52 @@ export async function recordBotHeartbeat(input: BotHeartbeatInput) {
 
 export async function getBotMonitorStatus() {
   const pool = await ensureMonitorTable();
-  const result = await pool.query(
-    `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
-            version, received_at AS "receivedAt"
-     FROM makuops_service_heartbeats
-     WHERE service_key = 'makumakubotmini'
-     ORDER BY received_at DESC
-     LIMIT 1`,
-  );
-  const row = result.rows[0];
+  const [latestResult, sampleResult, historyResult] = await Promise.all([
+    pool.query(
+      `SELECT connected, latency_ms AS "latencyMs", guild_count AS "guildCount",
+              version, received_at AS "receivedAt"
+       FROM makuops_service_heartbeats
+       WHERE service_key = 'makumakubotmini'
+       ORDER BY received_at DESC
+       LIMIT 1`,
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE connected)::int AS connected
+       FROM makuops_service_heartbeats
+       WHERE service_key = 'makumakubotmini'
+         AND received_at >= NOW() - INTERVAL '24 hours'`,
+    ),
+    pool.query(
+      `SELECT connected, received_at AS "receivedAt"
+       FROM makuops_service_heartbeats
+       WHERE service_key = 'makumakubotmini'
+       ORDER BY received_at DESC
+       LIMIT 24`,
+    ),
+  ]);
+  const row = latestResult.rows[0];
+  const samples = sampleResult.rows[0];
+  const totalSamples = Number(samples.total);
+  const sampleSuccessRate24h = totalSamples
+    ? Math.round((Number(samples.connected) / totalSamples) * 1000) / 10
+    : null;
+  const history = historyResult.rows.reverse().map((item: { connected: boolean; receivedAt: Date | string }) => ({
+    connected: item.connected,
+    receivedAt: new Date(item.receivedAt).toISOString(),
+  }));
   if (!row) {
-    return { status: "unknown" as const, lastHeartbeatAt: null, latencyMs: null, guildCount: null, version: null, ageSeconds: null };
+    return {
+      status: "unknown" as const,
+      lastHeartbeatAt: null,
+      latencyMs: null,
+      guildCount: null,
+      version: null,
+      ageSeconds: null,
+      sampleSuccessRate24h,
+      sampleCount24h: totalSamples,
+      history,
+    };
   }
   const receivedAt = new Date(row.receivedAt);
   const ageSeconds = Math.max(0, Math.floor((Date.now() - receivedAt.getTime()) / 1000));
@@ -187,5 +222,8 @@ export async function getBotMonitorStatus() {
     guildCount: Number(row.guildCount),
     version: row.version,
     ageSeconds,
+    sampleSuccessRate24h,
+    sampleCount24h: totalSamples,
+    history,
   };
 }
