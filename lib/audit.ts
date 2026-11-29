@@ -408,23 +408,78 @@ export async function getBotMonitorDetails(days: 7 | 30) {
   const pool = await ensureMonitorTable();
   const [dailyResult, incidentResult, currentResult] = await Promise.all([
     pool.query(
-      `SELECT day::date::text AS day,
-              COUNT(h.id)::int AS total,
-              COUNT(h.id) FILTER (WHERE h.connected)::int AS successful,
-              ROUND(
-                COUNT(h.id) FILTER (WHERE h.connected)::numeric * 100
-                / NULLIF(COUNT(h.id), 0), 2
-              ) AS rate
-       FROM generate_series(
-         CURRENT_DATE - ($1::int - 1),
-         CURRENT_DATE,
-         INTERVAL '1 day'
-       ) AS day
-       LEFT JOIN makuops_service_heartbeats h
-         ON h.service_key = 'makumakubotmini'
-        AND h.received_at >= day
-        AND h.received_at < day + INTERVAL '1 day'
-       GROUP BY day
+      `WITH bounds AS (
+         SELECT CURRENT_DATE - ($1::int - 1) AS start_day,
+                LEAST(CURRENT_DATE + INTERVAL '1 day', NOW()) AS end_at
+       ),
+       days AS (
+         SELECT generate_series(start_day, CURRENT_DATE, INTERVAL '1 day') AS day
+         FROM bounds
+       ),
+       samples AS (
+         SELECT h.received_at, h.connected,
+                LEAD(h.received_at) OVER (ORDER BY h.received_at) AS next_at
+         FROM makuops_service_heartbeats h
+         CROSS JOIN bounds
+         WHERE h.service_key = 'makumakubotmini'
+           AND h.received_at >= bounds.start_day - INTERVAL '90 seconds'
+           AND h.received_at < bounds.end_at
+       ),
+       sample_total AS (
+         SELECT COUNT(*)::int AS total
+         FROM makuops_service_heartbeats h
+         CROSS JOIN bounds
+         WHERE h.service_key = 'makumakubotmini'
+           AND h.received_at >= bounds.start_day
+           AND h.received_at < bounds.end_at
+       )
+       SELECT day::date::text AS day,
+              COUNT(h.received_at) FILTER (
+                WHERE h.received_at >= day AND h.received_at < day + INTERVAL '1 day'
+              )::int AS total,
+              COUNT(h.received_at) FILTER (
+                WHERE h.connected AND h.received_at >= day AND h.received_at < day + INTERVAL '1 day'
+              )::int AS successful,
+              COALESCE(SUM(
+                CASE WHEN h.connected THEN GREATEST(
+                  0,
+                  EXTRACT(EPOCH FROM (
+                    LEAST(
+                      COALESCE(h.next_at, h.received_at + INTERVAL '90 seconds'),
+                      h.received_at + INTERVAL '90 seconds',
+                      day + INTERVAL '1 day',
+                      bounds.end_at
+                    ) - GREATEST(h.received_at, day)
+                  ))
+                ) ELSE 0 END
+              ), 0)::numeric AS "upSeconds",
+              EXTRACT(EPOCH FROM (LEAST(day + INTERVAL '1 day', bounds.end_at) - day))::numeric AS "durationSeconds",
+              CASE WHEN sample_total.total = 0 THEN NULL
+                   ELSE ROUND(
+                     COALESCE(SUM(
+                       CASE WHEN h.connected THEN GREATEST(
+                         0,
+                         EXTRACT(EPOCH FROM (
+                           LEAST(
+                             COALESCE(h.next_at, h.received_at + INTERVAL '90 seconds'),
+                             h.received_at + INTERVAL '90 seconds',
+                             day + INTERVAL '1 day',
+                             bounds.end_at
+                           ) - GREATEST(h.received_at, day)
+                         ))
+                       ) ELSE 0 END
+                     ), 0) * 100
+                     / NULLIF(EXTRACT(EPOCH FROM (LEAST(day + INTERVAL '1 day', bounds.end_at) - day)), 0),
+                     2
+                   )
+              END AS rate
+       FROM days
+       CROSS JOIN bounds
+       CROSS JOIN sample_total
+       LEFT JOIN samples h
+         ON h.received_at < day + INTERVAL '1 day'
+        AND COALESCE(h.next_at, h.received_at + INTERVAL '90 seconds') > day
+       GROUP BY day, bounds.end_at, sample_total.total
        ORDER BY day`,
       [days],
     ),
@@ -452,7 +507,26 @@ export async function getBotMonitorDetails(days: 7 | 30) {
   ]);
   const current = currentResult.rows[0];
   const total = Number(current.total);
-  const successRate = total ? Math.round((Number(current.connected) / total) * 10000) / 100 : null;
+  const daily = dailyResult.rows.map((item: {
+    day: string;
+    total: number;
+    successful: number;
+    upSeconds: string | number;
+    durationSeconds: string | number;
+    rate: string | null;
+  }) => ({
+    day: item.day,
+    sampleCount: Number(item.total),
+    successCount: Number(item.successful),
+    upSeconds: Number(item.upSeconds),
+    durationSeconds: Number(item.durationSeconds),
+    successRate: item.rate === null ? null : Number(item.rate),
+  }));
+  const measuredSeconds = daily.reduce((sum, item) => sum + item.durationSeconds, 0);
+  const uptimeSeconds = daily.reduce((sum, item) => sum + item.upSeconds, 0);
+  const successRate = total && measuredSeconds
+    ? Math.round((uptimeSeconds / measuredSeconds) * 10000) / 100
+    : null;
   const incidents = incidentResult.rows.map((item: {
     id: string;
     type: IncidentType;
@@ -484,12 +558,7 @@ export async function getBotMonitorDetails(days: 7 | 30) {
     sampleCount: total,
     averageLatencyMs: current.averageLatency === null ? null : Math.round(Number(current.averageLatency)),
     maxLatencyMs: current.maxLatency === null ? null : Number(current.maxLatency),
-    daily: dailyResult.rows.map((item: { day: string; total: number; successful: number; rate: string | null }) => ({
-      day: item.day,
-      sampleCount: Number(item.total),
-      successCount: Number(item.successful),
-      successRate: item.rate === null ? null : Number(item.rate),
-    })),
+    daily,
     incidents,
     analysis,
   };
