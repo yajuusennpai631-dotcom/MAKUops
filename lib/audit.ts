@@ -206,6 +206,64 @@ async function ensureCommandMonitorTables() {
   return pool;
 }
 
+async function evaluateCommandIncident(name: string) {
+  const pool = await ensureCommandMonitorTables();
+  const incidentType = `command_failure:${name}`;
+  const recent = await pool.query<{ invocations: number; failures: number }>(
+    `SELECT COALESCE(SUM(invocations), 0)::int AS invocations,
+            COALESCE(SUM(failures), 0)::int AS failures
+     FROM makuops_command_metrics
+     WHERE service_key = 'makumakubotmini'
+       AND command_name = $1
+       AND bucket_at >= NOW() - INTERVAL '15 minutes'`,
+    [name],
+  );
+  const invocations = Number(recent.rows[0]?.invocations ?? 0);
+  const failures = Number(recent.rows[0]?.failures ?? 0);
+  if (invocations >= 5 && failures >= 3) {
+    const inserted = await pool.query<{ id: string; openedAt: Date | string }>(
+      `INSERT INTO makuops_monitor_incidents
+        (service_key, incident_type, severity, summary, details)
+       VALUES ('makumakubotmini', $1, 'warning', $2, $3)
+       ON CONFLICT (service_key, incident_type) WHERE resolved_at IS NULL DO NOTHING
+       RETURNING id::text AS id, opened_at AS "openedAt"`,
+      [incidentType, `コマンド / ${name} で失敗が増加しています。`, `直近15分の実行 ${invocations}回中、失敗 ${failures}回です。コマンドのログと依存サービスを確認してください。`],
+    );
+    const row = inserted.rows[0];
+    if (row) {
+      const notificationStatus = await sendIncidentNotification({
+        id: row.id,
+        title: `Command failure · /${name}`,
+        summary: `直近15分の実行 ${invocations}回中、失敗 ${failures}回です。`,
+        severity: "warning",
+        openedAt: new Date(row.openedAt).toISOString(),
+      });
+      await pool.query("UPDATE makuops_monitor_incidents SET notification_status = $1 WHERE id = $2", [notificationStatus, row.id]);
+    }
+    return;
+  }
+
+  const resolved = await pool.query<{ id: string }>(
+    `UPDATE makuops_monitor_incidents
+     SET resolved_at = NOW()
+     WHERE service_key = 'makumakubotmini'
+       AND incident_type = $1
+       AND resolved_at IS NULL
+     RETURNING id::text AS id`,
+    [incidentType],
+  );
+  for (const row of resolved.rows) {
+    await sendIncidentNotification({
+      id: row.id,
+      title: `Command recovered · /${name}`,
+      summary: `直近15分の失敗条件を下回りました。コマンド / ${name} の状態を復旧扱いにしました。`,
+      severity: "success",
+      openedAt: new Date().toISOString(),
+      statusLabel: "復旧",
+    });
+  }
+}
+
 export async function recordBotCommandMetrics(
   registeredCommands: string[],
   metrics: BotCommandMetricInput[],
@@ -256,6 +314,7 @@ export async function recordBotCommandMetrics(
       "DELETE FROM makuops_command_metrics WHERE service_key = 'makumakubotmini' AND bucket_at < NOW() - INTERVAL '90 days'",
     );
     await client.query("COMMIT");
+    for (const metric of metrics) await evaluateCommandIncident(metric.name);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
