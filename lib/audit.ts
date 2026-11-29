@@ -386,7 +386,9 @@ export async function getBotCommandMonitorDetails(days: 1 | 7 | 30) {
       [days],
     ),
   ]);
-  const byName = new Map(metricResult.rows.map((row: Record<string, unknown>) => [String(row.name), row]));
+  const byName = new Map<string, Record<string, unknown>>(
+    metricResult.rows.map((row: Record<string, unknown>) => [String(row.name), row] as const),
+  );
   const commands = registryResult.rows.map((registered: { name: string; firstSeenAt: Date | string; lastSeenAt: Date | string }) => {
     const row = byName.get(registered.name) as Record<string, unknown> | undefined;
     const invocations = Number(row?.invocations ?? 0);
