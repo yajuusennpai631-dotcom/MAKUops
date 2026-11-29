@@ -120,3 +120,12 @@ button{font:inherit}
 .monitor-status.monitor-offline i{background:#df625c}
 .monitor-status.monitor-unknown{color:#9298a3}
 .monitor-status.monitor-unknown i{background:#b9bec7}
+
+
+.monitor-details{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:5px;color:#9298a3;font-size:9px}
+.monitor-history{display:flex;align-items:center;gap:3px;margin-top:7px;min-width:72px}
+.monitor-history span{display:block;width:5px;height:13px;border-radius:3px;background:#c5cad2}
+.monitor-history .monitor-history-ok{background:#28a879}
+.monitor-history .monitor-history-fail{background:#df625c}
+.monitor-history:empty{display:none}
+@media(max-width:700px){.monitor-details{font-size:8px;gap:4px 8px}.monitor-history span{width:4px;height:10px}}
