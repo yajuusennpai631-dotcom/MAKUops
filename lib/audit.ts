@@ -192,6 +192,7 @@ async function sendIncidentNotification(incident: {
   summary: string;
   severity: string;
   openedAt: string;
+  statusLabel?: string;
 }) {
   const webhook = process.env.MAKUOPS_DISCORD_WEBHOOK_URL;
   if (!webhook) return "not_configured";
@@ -203,10 +204,10 @@ async function sendIncidentNotification(incident: {
         embeds: [{
           title: `MAKUops · ${incident.title}`,
           description: incident.summary,
-          color: incident.severity === "critical" ? 0xdf625c : 0xe0a34c,
+          color: incident.severity === "success" ? 0x28a879 : incident.severity === "critical" ? 0xdf625c : 0xe0a34c,
           fields: [
             { name: "Service", value: "MAKUMAKUBOTmini", inline: true },
-            { name: "Status", value: "障害検知", inline: true },
+            { name: "Status", value: incident.statusLabel ?? "障害検知", inline: true },
             { name: "発生日時", value: new Date(incident.openedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) },
           ],
           footer: { text: `Incident #${incident.id}` },
@@ -253,14 +254,25 @@ async function openIncident(type: IncidentType, details: string) {
 
 async function resolveIncident(type: IncidentType) {
   const pool = await ensureMonitorTable();
-  await pool.query(
+  const resolved = await pool.query<{ id: string; openedAt: Date | string }>(
     `UPDATE makuops_monitor_incidents
      SET resolved_at = NOW()
      WHERE service_key = 'makumakubotmini'
        AND incident_type = $1
-       AND resolved_at IS NULL`,
+       AND resolved_at IS NULL
+     RETURNING id::text AS id, opened_at AS "openedAt"`,
     [type],
   );
+  for (const incident of resolved.rows) {
+    await sendIncidentNotification({
+      id: incident.id,
+      title: `${incidentText[type].title} · Recovered`,
+      summary: `${incidentText[type].summary} 正常なHeartbeatを受信し、復旧を確認しました。`,
+      severity: "success",
+      openedAt: new Date().toISOString(),
+      statusLabel: "復旧",
+    });
+  }
 }
 
 export async function recordBotHeartbeat(input: BotHeartbeatInput) {
