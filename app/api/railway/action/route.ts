@@ -5,6 +5,7 @@ import {
   getServiceDetails,
   railwayGraphql,
 } from "@/lib/railway";
+import { recordOperation } from "@/lib/audit";
 
 async function getAdminDiscordId(request: NextRequest): Promise<string | null> {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
