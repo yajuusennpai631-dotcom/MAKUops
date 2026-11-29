@@ -6,11 +6,12 @@ Uptime Kuma風の管理ダッシュボードと公開ステータスページを
 
 - Discord OAuth2ログイン
 - `ADMIN_DISCORD_IDS` によるDiscordユーザーID許可リスト
-- 管理ダッシュボードの初期UI
+- 管理ダッシュボード
+- Railway Manager（プロジェクト・サービス・デプロイ履歴の取得、再起動、再デプロイ、ロールバック、停止・キャンセル、環境変数の追加・削除）
 - 認証不要の公開ステータスページ
-- Railway / Uptime Kuma / GitHub連携用の画面領域
+- Uptime Kuma / GitHub連携用の画面領域
 
-監視サービスや外部APIはまだ接続されていません。未接続の項目は実データとして表示しない設計です。
+Railway連携はWorkspace Tokenを使ってサーバー側から実行します。環境変数の値は管理画面に返さず、名前のみ表示します。
 
 ## ローカル起動
 
@@ -31,6 +32,8 @@ npm run dev
 | `DISCORD_CLIENT_ID` | Discord Developer PortalのClient ID |
 | `DISCORD_CLIENT_SECRET` | Discord Developer PortalのClient Secret |
 | `ADMIN_DISCORD_IDS` | 管理者に許可するDiscordユーザーID。複数指定はカンマ区切り |
+| `RAILWAY_API_TOKEN` | Railway Workspace Token。サーバー側のみで使用 |
+| `RAILWAY_WORKSPACE_ID` | 管理対象WorkspaceのID |
 
 Discord Developer PortalのOAuth2 Redirect URLには、次を登録してください。
 
@@ -49,4 +52,6 @@ GitHubリポジトリをRailwayに接続し、上記の環境変数を設定し�
 - 管理者IDが未設定の場合、Discordログインを許可しません。
 - OAuth Client SecretとNextAuth Secretは環境変数で管理します。
 - 公開ステータスページには認証情報や管理操作を表示しません。
-- Railway操作・監視連携・AI解析は、個別の権限確認と監査ログを実装してから有効化します。
+- Railway APIトークンはサーバー側だけで使用し、ブラウザーへ返しません。
+- Railway操作APIはDiscord管理者IDを毎回検証します。
+- 操作前に確認ダイアログを表示します。サービス・プロジェクト削除は初期実装の対象外です。
