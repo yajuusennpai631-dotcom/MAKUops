@@ -66,19 +66,22 @@ export default function MonitoringPanel() {
   return (
     <div className="service-row">
       <div className="service-icon"><Bot size={18} /></div>
-      <div className="service-name"><strong>MAKUMAKUBOTmini</strong><small>{detail}</small></div>
+      <div className="service-name monitor-service-name">
+        <strong>MAKUMAKUBOTmini</strong>
+        <small>{detail}</small>
+        <div className="monitor-details">
+          <span>最終受信: {ageLabel}</span>
+          <span>24時間サンプル正常率: {data?.sampleSuccessRate24h == null ? "—" : `${data.sampleSuccessRate24h}%`}</span>
+          <span>受信件数: {data?.sampleCount24h ?? 0}</span>
+        </div>
+        <div className="monitor-history" aria-label="直近24回の接続履歴">
+          {(data?.history ?? []).map((item, index) => (
+            <span key={`${item.receivedAt}-${index}`} className={item.connected ? "monitor-history-ok" : "monitor-history-fail"} title={new Date(item.receivedAt).toLocaleString("ja-JP")} />
+          ))}
+        </div>
+      </div>
       <span className={`status-unknown monitor-status monitor-${status}`}><i />{statusLabels[status]}</span>
       <span className="response-time">{data?.latencyMs == null ? "—" : data.latencyMs} ms</span>
-      <div className="monitor-details">
-        <span>最終受信: {ageLabel}</span>
-        <span>24時間サンプル正常率: {data?.sampleSuccessRate24h == null ? "—" : `${data.sampleSuccessRate24h}%`}</span>
-        <span>受信件数: {data?.sampleCount24h ?? 0}</span>
-      </div>
-      <div className="monitor-history" aria-label="直近24回の接続履歴">
-        {(data?.history ?? []).map((item, index) => (
-          <span key={`${item.receivedAt}-${index}`} className={item.connected ? "monitor-history-ok" : "monitor-history-fail"} title={new Date(item.receivedAt).toLocaleString("ja-JP")} />
-        ))}
-      </div>
     </div>
   );
 }
