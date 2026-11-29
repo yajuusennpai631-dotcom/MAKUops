@@ -25,6 +25,32 @@ type DetailData = {
   analysis: string[];
 };
 
+type CommandMetric = {
+  name: string;
+  firstSeenAt: string;
+  lastSeenAt: string | null;
+  invocations: number;
+  successes: number;
+  failures: number;
+  successRate: number | null;
+  averageDurationMs: number | null;
+  maxDurationMs: number | null;
+  p95DurationMs: number | null;
+  status: "healthy" | "warning" | "unobserved";
+};
+
+type CommandDetails = {
+  days: number;
+  totalCommands: number;
+  observedCommands: number;
+  invocations: number;
+  successes: number;
+  failures: number;
+  successRate: number | null;
+  commands: CommandMetric[];
+  daily: { day: string; invocations: number; successes: number; failures: number; successRate: number | null }[];
+};
+
 type MonitorData = {
   status: "online" | "offline" | "unknown";
   lastHeartbeatAt: string | null;
@@ -35,19 +61,21 @@ type MonitorData = {
   notificationConfigured: boolean;
   incidents: Incident[];
   details: DetailData;
+  commandDetails: CommandDetails;
 };
 
 export default function BotDetailPanel() {
   const [days, setDays] = useState<7 | 30>(7);
+  const [commandDays, setCommandDays] = useState<1 | 7 | 30>(1);
   const [data, setData] = useState<MonitorData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const refresh = useCallback(async (range: 7 | 30 = days) => {
+  const refresh = useCallback(async (range: 7 | 30 = days, commandRange: 1 | 7 | 30 = commandDays) => {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/monitoring/makumakubotmini?days=${range}`, { cache: "no-store" });
+      const response = await fetch(`/api/monitoring/makumakubotmini?days=${commandRange}`, { cache: "no-store" });
       if (!response.ok) throw new Error("監視データを取得できませんでした");
       setData(await response.json());
     } catch (e) {
@@ -55,13 +83,13 @@ export default function BotDetailPanel() {
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [days, commandDays]);
 
   useEffect(() => {
-    void refresh(days);
-    const interval = window.setInterval(() => void refresh(days), 30000);
+    void refresh(days, commandDays);
+    const interval = window.setInterval(() => void refresh(days, commandDays), 30000);
     return () => window.clearInterval(interval);
-  }, [days, refresh]);
+  }, [days, commandDays, refresh]);
 
   const details = data?.details;
   const statusLabel = data?.status === "online" ? "オンライン" : data?.status === "offline" ? "オフライン" : "未接続";
@@ -108,6 +136,45 @@ export default function BotDetailPanel() {
             </div>
           ))}
         </div>
+      </section>
+
+      <section className="railway-card">
+        <div className="railway-card-heading">
+          <div><h2>コマンド稼働監視</h2><p>登録済みコマンドの実行結果を集計します。未実行のコマンドは「未観測」として扱います。</p></div>
+          <div className="bot-range-toggle">
+            <button className={commandDays === 1 ? "active" : ""} onClick={() => setCommandDays(1)}>24時間</button>
+            <button className={commandDays === 7 ? "active" : ""} onClick={() => setCommandDays(7)}>7日</button>
+            <button className={commandDays === 30 ? "active" : ""} onClick={() => setCommandDays(30)}>30日</button>
+          </div>
+        </div>
+        <div className="bot-detail-metrics compact">
+          <article><span>コマンド成功率</span><strong>{data?.commandDetails.successRate == null ? "—" : `${data.commandDetails.successRate}%`}</strong></article>
+          <article><span>実行回数</span><strong>{data?.commandDetails.invocations ?? 0}</strong></article>
+          <article><span>観測済みコマンド</span><strong>{data?.commandDetails.observedCommands ?? 0} / {data?.commandDetails.totalCommands ?? 0}</strong></article>
+          <article><span>失敗回数</span><strong>{data?.commandDetails.failures ?? 0}</strong></article>
+        </div>
+        {(data?.commandDetails.commands ?? []).length === 0 ? (
+          <div className="bot-empty"><Server size={19} /> コマンド情報を受信していません。Bot側にMAKUOPS_HEARTBEAT_URLとMAKUOPS_HEARTBEAT_TOKENを設定してください。</div>
+        ) : (
+          <div className="bot-command-table-wrap">
+            <table className="bot-command-table">
+              <thead><tr><th>コマンド</th><th>状態</th><th>成功率</th><th>実行数</th><th>平均 / P95</th><th>最終実行</th></tr></thead>
+              <tbody>
+                {data?.commandDetails.commands.map((command) => (
+                  <tr key={command.name}>
+                    <td><code>/{command.name}</code></td>
+                    <td><span className={`bot-command-state bot-command-state-${command.status}`}>{command.status === "healthy" ? "正常" : command.status === "warning" ? "要確認" : "未観測"}</span></td>
+                    <td>{command.successRate == null ? "—" : `${command.successRate}%`}</td>
+                    <td>{command.invocations}</td>
+                    <td>{command.averageDurationMs == null ? "—" : `${command.averageDurationMs} / ${command.p95DurationMs == null ? ">5000" : command.p95DurationMs} ms`}</td>
+                    <td>{command.lastSeenAt ? formatDate(command.lastSeenAt) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="bot-command-note">計測対象：スラッシュコマンド・サブコマンド・プレフィックスコマンド。ボタンやモーダルなどのComponent操作は別途計測対象に追加します。コマンドの成功は処理が例外なく終了したことを示し、業務上の結果の正しさまでは保証しません。</div>
       </section>
 
       <section className="railway-card">
