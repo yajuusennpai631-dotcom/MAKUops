@@ -62,6 +62,7 @@ type LogEntry = { timestamp: string; message: string; severity: string | null };
 type AuditEntry = {
   id: string;
   actorDiscordId: string;
+  serviceId: string;
   serviceName: string | null;
   action: string;
   targetId: string | null;
