@@ -36,6 +36,7 @@ type CommandMetric = {
   averageDurationMs: number | null;
   maxDurationMs: number | null;
   p95DurationMs: number | null;
+  errorTypes: Record<string, number>;
   status: "healthy" | "warning" | "unobserved";
 };
 
@@ -169,7 +170,7 @@ export default function BotDetailPanel() {
         ) : (
           <div className="bot-command-table-wrap">
             <table className="bot-command-table">
-              <thead><tr><th>コマンド</th><th>状態</th><th>成功率</th><th>実行数</th><th>平均 / P95</th><th>最終実行</th></tr></thead>
+              <thead><tr><th>コマンド</th><th>状態</th><th>成功率</th><th>実行数</th><th>平均 / P95</th><th>エラー分類</th><th>最終実行</th></tr></thead>
               <tbody>
                 {data?.commandDetails.commands.map((command) => (
                   <tr key={command.name}>
@@ -178,6 +179,7 @@ export default function BotDetailPanel() {
                     <td>{command.successRate == null ? "—" : `${command.successRate}%`}</td>
                     <td>{command.invocations}</td>
                     <td>{command.averageDurationMs == null ? "—" : `${command.averageDurationMs} / ${command.p95DurationMs == null ? ">5000" : command.p95DurationMs} ms`}</td>
+                    <td>{Object.keys(command.errorTypes).length ? Object.entries(command.errorTypes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([name, count]) => `${name} ×${count}`).join(", ") : "—"}</td>
                     <td>{command.lastSeenAt ? formatDate(command.lastSeenAt) : "—"}</td>
                   </tr>
                 ))}
@@ -185,7 +187,7 @@ export default function BotDetailPanel() {
             </table>
           </div>
         )}
-        <div className="bot-command-note">計測対象：スラッシュコマンド・サブコマンド・プレフィックスコマンド（!）。ボタンやモーダルなどのComponent操作は別途計測対象に追加します。コマンドの成功は処理が例外なく終了したことを示し、業務上の結果の正しさまでは保証しません。</div>
+        <div className="bot-command-note">計測対象：スラッシュコマンド・サブコマンド・プレフィックスコマンド（!）。ボタンやモーダルなどのComponent操作は別途計測対象に追加します。エラー分類には権限不足・入力不備など正常に案内できた拒否も含みます。失敗数は未処理の例外等を集計します。コマンドの成功は処理が例外なく終了したことを示し、業務上の結果の正しさまでは保証しません。</div>
       </section>
 
       <section className="railway-card">
