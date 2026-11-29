@@ -153,6 +153,17 @@ export default function BotDetailPanel() {
           <article><span>観測済みコマンド</span><strong>{data?.commandDetails.observedCommands ?? 0} / {data?.commandDetails.totalCommands ?? 0}</strong></article>
           <article><span>失敗回数</span><strong>{data?.commandDetails.failures ?? 0}</strong></article>
         </div>
+        {(data?.commandDetails.daily ?? []).length > 0 && (
+          <div className="bot-command-daily" aria-label="日別コマンド成功率">
+            {data?.commandDetails.daily.map((day) => (
+              <div className="bot-command-day" key={day.day}>
+                <div className="bot-command-day-track"><div style={{ height: `${day.successRate ?? 0}%` }} /></div>
+                <strong>{day.successRate == null ? "—" : `${day.successRate}%`}</strong>
+                <small>{formatDay(day.day)}</small>
+              </div>
+            ))}
+          </div>
+        )}
         {(data?.commandDetails.commands ?? []).length === 0 ? (
           <div className="bot-empty"><Server size={19} /> コマンド情報を受信していません。Bot側にMAKUOPS_HEARTBEAT_URLとMAKUOPS_HEARTBEAT_TOKENを設定してください。</div>
         ) : (
