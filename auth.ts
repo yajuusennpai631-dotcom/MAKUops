@@ -20,8 +20,8 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
   pages: { signIn: "/login" },
   callbacks: {
-    async signIn({ profile }) {
-      const discordId = profile?.id;
+    async signIn({ user }) {
+      const discordId = user.id;
       return typeof discordId === "string" && adminIds.has(discordId);
     },
   },
