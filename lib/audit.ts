@@ -166,6 +166,208 @@ type BotHeartbeatInput = {
   version: string;
 };
 
+
+export type BotCommandMetricInput = {
+  name: string;
+  invocations: number;
+  successes: number;
+  failures: number;
+  totalDurationMs: number;
+  maxDurationMs: number;
+  durationBuckets: number[];
+};
+
+async function ensureCommandMonitorTables() {
+  const pool = await ensureMonitorTable();
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS makuops_command_registry (
+      service_key TEXT NOT NULL,
+      command_name TEXT NOT NULL,
+      first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (service_key, command_name)
+    );
+    CREATE TABLE IF NOT EXISTS makuops_command_metrics (
+      id BIGSERIAL PRIMARY KEY,
+      service_key TEXT NOT NULL,
+      command_name TEXT NOT NULL,
+      bucket_at TIMESTAMPTZ NOT NULL,
+      invocations INTEGER NOT NULL,
+      successes INTEGER NOT NULL,
+      failures INTEGER NOT NULL,
+      total_duration_ms BIGINT NOT NULL,
+      max_duration_ms INTEGER NOT NULL,
+      duration_buckets INTEGER[] NOT NULL,
+      UNIQUE (service_key, command_name, bucket_at)
+    );
+    CREATE INDEX IF NOT EXISTS makuops_command_metrics_time_idx
+      ON makuops_command_metrics (service_key, bucket_at DESC);
+  `);
+  return pool;
+}
+
+export async function recordBotCommandMetrics(
+  registeredCommands: string[],
+  metrics: BotCommandMetricInput[],
+) {
+  const pool = await ensureCommandMonitorTables();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    for (const name of registeredCommands) {
+      await client.query(
+        `INSERT INTO makuops_command_registry (service_key, command_name)
+         VALUES ('makumakubotmini', $1)
+         ON CONFLICT (service_key, command_name)
+         DO UPDATE SET last_seen_at = NOW()`,
+        [name],
+      );
+    }
+    for (const metric of metrics) {
+      await client.query(
+        `INSERT INTO makuops_command_metrics
+          (service_key, command_name, bucket_at, invocations, successes, failures,
+           total_duration_ms, max_duration_ms, duration_buckets)
+         VALUES ('makumakubotmini', $1, date_trunc('minute', NOW()), $2, $3, $4, $5, $6, $7::integer[])
+         ON CONFLICT (service_key, command_name, bucket_at)
+         DO UPDATE SET
+           invocations = makuops_command_metrics.invocations + EXCLUDED.invocations,
+           successes = makuops_command_metrics.successes + EXCLUDED.successes,
+           failures = makuops_command_metrics.failures + EXCLUDED.failures,
+           total_duration_ms = makuops_command_metrics.total_duration_ms + EXCLUDED.total_duration_ms,
+           max_duration_ms = GREATEST(makuops_command_metrics.max_duration_ms, EXCLUDED.max_duration_ms),
+           duration_buckets = ARRAY(
+             SELECT old_count + new_count
+             FROM unnest(makuops_command_metrics.duration_buckets, EXCLUDED.duration_buckets)
+               AS counts(old_count, new_count)
+           )`,
+        [
+          metric.name,
+          metric.invocations,
+          metric.successes,
+          metric.failures,
+          metric.totalDurationMs,
+          metric.maxDurationMs,
+          metric.durationBuckets,
+        ],
+      );
+    }
+    await client.query(
+      "DELETE FROM makuops_command_metrics WHERE service_key = 'makumakubotmini' AND bucket_at < NOW() - INTERVAL '90 days'",
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getBotCommandMonitorDetails(days: 1 | 7 | 30) {
+  const pool = await ensureCommandMonitorTables();
+  const [registryResult, metricResult, dailyResult] = await Promise.all([
+    pool.query(
+      `SELECT command_name AS name, first_seen_at AS "firstSeenAt", last_seen_at AS "lastSeenAt"
+       FROM makuops_command_registry
+       WHERE service_key = 'makumakubotmini'
+       ORDER BY command_name`,
+    ),
+    pool.query(
+      `SELECT command_name AS name,
+              SUM(invocations)::int AS invocations,
+              SUM(successes)::int AS successes,
+              SUM(failures)::int AS failures,
+              SUM(total_duration_ms)::bigint AS "totalDurationMs",
+              MAX(max_duration_ms)::int AS "maxDurationMs",
+              SUM(duration_buckets[1])::int AS b1,
+              SUM(duration_buckets[2])::int AS b2,
+              SUM(duration_buckets[3])::int AS b3,
+              SUM(duration_buckets[4])::int AS b4,
+              SUM(duration_buckets[5])::int AS b5,
+              SUM(duration_buckets[6])::int AS b6,
+              SUM(duration_buckets[7])::int AS b7,
+              SUM(duration_buckets[8])::int AS b8,
+              SUM(duration_buckets[9])::int AS b9,
+              SUM(duration_buckets[10])::int AS b10,
+              MAX(bucket_at) AS "lastExecutedAt"
+       FROM makuops_command_metrics
+       WHERE service_key = 'makumakubotmini'
+         AND bucket_at >= NOW() - ($1::int * INTERVAL '1 day')
+       GROUP BY command_name
+       ORDER BY command_name`,
+      [days],
+    ),
+    pool.query(
+      `SELECT bucket_at::date::text AS day,
+              SUM(invocations)::int AS invocations,
+              SUM(successes)::int AS successes,
+              SUM(failures)::int AS failures,
+              CASE WHEN SUM(invocations) = 0 THEN NULL
+                   ELSE ROUND(SUM(successes)::numeric * 100 / SUM(invocations), 2)
+              END AS "successRate"
+       FROM makuops_command_metrics
+       WHERE service_key = 'makumakubotmini'
+         AND bucket_at >= NOW() - ($1::int * INTERVAL '1 day')
+       GROUP BY bucket_at::date
+       ORDER BY bucket_at::date`,
+      [days],
+    ),
+  ]);
+  const byName = new Map(metricResult.rows.map((row: Record<string, unknown>) => [String(row.name), row]));
+  const commands = registryResult.rows.map((registered: { name: string; firstSeenAt: Date | string; lastSeenAt: Date | string }) => {
+    const row = byName.get(registered.name) as Record<string, unknown> | undefined;
+    const invocations = Number(row?.invocations ?? 0);
+    const successes = Number(row?.successes ?? 0);
+    const failures = Number(row?.failures ?? 0);
+    const buckets = row ? Array.from({ length: 10 }, (_, i) => Number(row[`b${i + 1}`] ?? 0)) : [];
+    const p95Target = Math.ceil(invocations * 0.95);
+    let cumulative = 0;
+    let p95DurationMs: number | null = null;
+    const bounds = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, null] as const;
+    for (let i = 0; i < buckets.length; i++) {
+      cumulative += buckets[i];
+      if (cumulative >= p95Target && p95Target > 0) {
+        p95DurationMs = bounds[i];
+        break;
+      }
+    }
+    return {
+      name: registered.name,
+      firstSeenAt: new Date(registered.firstSeenAt).toISOString(),
+      lastSeenAt: row?.lastExecutedAt ? new Date(row.lastExecutedAt as Date | string).toISOString() : null,
+      invocations,
+      successes,
+      failures,
+      successRate: invocations ? Math.round((successes / invocations) * 10000) / 100 : null,
+      averageDurationMs: invocations ? Math.round(Number(row?.totalDurationMs ?? 0) / invocations) : null,
+      maxDurationMs: row ? Number(row.maxDurationMs) : null,
+      p95DurationMs,
+      status: !invocations ? "unobserved" : failures ? "warning" : "healthy",
+    };
+  });
+  const totalInvocations = commands.reduce((sum, item) => sum + item.invocations, 0);
+  const totalSuccesses = commands.reduce((sum, item) => sum + item.successes, 0);
+  const totalFailures = commands.reduce((sum, item) => sum + item.failures, 0);
+  return {
+    days,
+    totalCommands: commands.length,
+    observedCommands: commands.filter((item) => item.invocations > 0).length,
+    invocations: totalInvocations,
+    successes: totalSuccesses,
+    failures: totalFailures,
+    successRate: totalInvocations ? Math.round((totalSuccesses / totalInvocations) * 10000) / 100 : null,
+    commands,
+    daily: dailyResult.rows.map((row: { day: string; invocations: number; successes: number; failures: number; successRate: string | null }) => ({
+      day: row.day,
+      invocations: Number(row.invocations),
+      successes: Number(row.successes),
+      failures: Number(row.failures),
+      successRate: row.successRate === null ? null : Number(row.successRate),
+    })),
+  };
+}
+
 type IncidentType = "heartbeat_timeout" | "gateway_disconnected" | "high_latency";
 
 const incidentText: Record<IncidentType, { title: string; summary: string; severity: string }> = {
