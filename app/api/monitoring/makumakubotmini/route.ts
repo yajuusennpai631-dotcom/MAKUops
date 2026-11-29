@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { getBotMonitorStatus } from "@/lib/audit";
+import { getBotMonitorDetails, getBotMonitorStatus } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +19,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const requestedDays = Number(request.nextUrl.searchParams.get("days") ?? "7");
+  const days = requestedDays === 30 ? 30 : 7;
+
   try {
-    return NextResponse.json(await getBotMonitorStatus());
+    const [status, details] = await Promise.all([
+      getBotMonitorStatus(),
+      getBotMonitorDetails(days),
+    ]);
+    return NextResponse.json({ ...status, details });
   } catch {
     return NextResponse.json({ error: "監視データベースに接続できません" }, { status: 503 });
   }
