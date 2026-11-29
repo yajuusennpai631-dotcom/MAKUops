@@ -865,7 +865,7 @@ export async function getBotMonitorDetails(days: 7 | 30) {
     high_latency: "RailwayのCPU・メモリ使用量、イベントループ負荷、外部API応答時間を確認してください。",
   };
   const analysis = openIncidents.length
-    ? openIncidents.map((incident) => `${incident.details} 対応案: ${suggestions[incident.type as IncidentType]}`)
+    ? openIncidents.map((incident) => `${incident.details} 対応案: ${suggestions[incident.type as IncidentType] ?? "該当コマンドのエラー分類、実行時間、直近のデプロイを確認してください。"}`)
     : incidents.length
       ? [`過去${days}日間に${incidents.length}件の障害イベントが記録されています。現在、未解決の障害はありません。`]
       : [`過去${days}日間の障害イベントはありません。Heartbeatが未受信の場合、稼働率はまだ評価できません。`];
