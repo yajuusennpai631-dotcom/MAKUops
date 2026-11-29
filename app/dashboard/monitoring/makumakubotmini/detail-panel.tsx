@@ -16,11 +16,11 @@ type Incident = {
 };
 
 type DetailData = {
-  successRate: number | null;
+  uptimeRate: number | null;
   sampleCount: number;
   averageLatencyMs: number | null;
   maxLatencyMs: number | null;
-  daily: { day: string; sampleCount: number; successCount: number; successRate: number | null }[];
+  daily: { day: string; sampleCount: number; successCount: number; uptimeRate: number | null }[];
   incidents: Incident[];
   analysis: string[];
 };
@@ -87,22 +87,22 @@ export default function BotDetailPanel() {
 
       <section className="railway-card">
         <div className="railway-card-heading">
-          <div><h2>稼働率・応答時間</h2><p>受信したHeartbeatサンプルに基づく参考値です。厳密な秒単位のSLA稼働率ではありません。</p></div>
+          <div><h2>稼働率・応答時間</h2><p>Heartbeatが受信できた時間から算出した推定値です。各Heartbeatは最大90秒間の稼働を示すものとして扱います。</p></div>
           <div className="bot-range-toggle">
             <button className={days === 7 ? "active" : ""} onClick={() => setDays(7)}>7日</button>
             <button className={days === 30 ? "active" : ""} onClick={() => setDays(30)}>30日</button>
           </div>
         </div>
         <div className="bot-detail-metrics compact">
-          <article><span>サンプル正常率</span><strong>{details?.successRate == null ? "—" : `${details.successRate}%`}</strong></article>
+          <article><span>推定稼働率</span><strong>{details?.uptimeRate == null ? "—" : `${details.successRate}%`}</strong></article>
           <article><span>受信サンプル</span><strong>{details?.sampleCount ?? 0}</strong></article>
           <article><span>平均Ping</span><strong>{details?.averageLatencyMs == null ? "—" : `${details.averageLatencyMs} ms`}</strong></article>
           <article><span>最大Ping</span><strong>{details?.maxLatencyMs == null ? "—" : `${details.maxLatencyMs} ms`}</strong></article>
         </div>
-        <div className="bot-chart" role="img" aria-label={`${days}日間の日別Heartbeatサンプル正常率`}>
+        <div className="bot-chart" role="img" aria-label={`${days}日間の日別Heartbeatベースの推定稼働率`}>
           {(details?.daily ?? []).map((day) => (
             <div className="bot-chart-column" key={day.day}>
-              <div className="bot-chart-track"><div className="bot-chart-bar" style={{ height: `${day.successRate ?? 0}%` }} /></div>
+              <div className="bot-chart-track"><div className="bot-chart-bar" style={{ height: `${day.uptimeRate ?? 0}%` }} /></div>
               <strong>{day.successRate == null ? "—" : `${day.successRate}%`}</strong>
               <small>{formatDay(day.day)}</small>
             </div>
