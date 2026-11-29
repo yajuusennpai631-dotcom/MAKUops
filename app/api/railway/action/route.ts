@@ -16,6 +16,16 @@ async function isAdmin(request: NextRequest) {
   return typeof discordId === "string" && allowedIds.includes(discordId);
 }
 
+type ServiceSettings = {
+  buildCommand?: string;
+  startCommand?: string;
+  rootDirectory?: string;
+  healthcheckPath?: string;
+  numReplicas?: number;
+  restartPolicyType?: "ALWAYS" | "ON_FAILURE" | "NEVER";
+  restartPolicyMaxRetries?: number;
+};
+
 type ActionBody = {
   action?: string;
   projectId?: string;
@@ -24,6 +34,8 @@ type ActionBody = {
   deploymentId?: string;
   name?: string;
   value?: string;
+  settings?: ServiceSettings;
+  confirmName?: string;
 };
 
 export async function POST(request: NextRequest) {
@@ -37,13 +49,90 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json() as ActionBody;
-    const { action, projectId, environmentId, serviceId, deploymentId, name, value } = body;
+    const { action, projectId, environmentId, serviceId, deploymentId, name, value, settings, confirmName } = body;
 
     if (!projectId || !environmentId || !serviceId || !action) {
       return NextResponse.json({ error: "Missing required resource information" }, { status: 400 });
     }
 
-    await assertServiceEnvironment(projectId, environmentId, serviceId);
+    const project = await assertServiceEnvironment(projectId, environmentId, serviceId);
+    const selectedService = project.services.find((service) => service.id === serviceId);
+
+    if (action === "service-delete") {
+      if (!selectedService || confirmName !== selectedService.name) {
+        return NextResponse.json({ error: "Service name confirmation did not match" }, { status: 400 });
+      }
+      await railwayGraphql<{ serviceDelete: boolean }>(
+        `mutation DeleteService($id: String!) { serviceDelete(id: $id) }`,
+        { id: serviceId },
+      );
+      return NextResponse.json({
+        ok: true,
+        message: `Service "${selectedService.name}" was deleted from the project. Any attached volumes are retained separately by Railway.`,
+      });
+    }
+
+    if (action === "service-rename") {
+      if (!name || name.trim().length < 1 || name.trim().length > 32) {
+        return NextResponse.json({ error: "Service name must be between 1 and 32 characters" }, { status: 400 });
+      }
+      const data = await railwayGraphql<{ serviceUpdate: { id: string; name: string } }>(
+        `mutation RenameService($id: String!, $input: ServiceUpdateInput!) {
+          serviceUpdate(id: $id, input: $input) { id name }
+        }`,
+        { id: serviceId, input: { name: name.trim() } },
+      );
+      return NextResponse.json({ ok: true, message: `Service renamed to ${data.serviceUpdate.name}` });
+    }
+
+    if (action === "service-settings") {
+      if (!settings || Object.keys(settings).length === 0) {
+        return NextResponse.json({ error: "No service settings were provided" }, { status: 400 });
+      }
+
+      const allowed = new Set([
+        "buildCommand",
+        "startCommand",
+        "rootDirectory",
+        "healthcheckPath",
+        "numReplicas",
+        "restartPolicyType",
+        "restartPolicyMaxRetries",
+      ]);
+      for (const [key, setting] of Object.entries(settings)) {
+        if (!allowed.has(key)) {
+          return NextResponse.json({ error: `Unsupported setting: ${key}` }, { status: 400 });
+        }
+        if (["buildCommand", "startCommand", "rootDirectory", "healthcheckPath"].includes(key)
+          && typeof setting !== "string") {
+          return NextResponse.json({ error: `Invalid value for ${key}` }, { status: 400 });
+        }
+      }
+      if (settings.numReplicas !== undefined
+        && (!Number.isInteger(settings.numReplicas) || settings.numReplicas < 1 || settings.numReplicas > 200)) {
+        return NextResponse.json({ error: "Replicas must be an integer between 1 and 200" }, { status: 400 });
+      }
+      if (settings.restartPolicyType !== undefined
+        && !["ALWAYS", "ON_FAILURE", "NEVER"].includes(settings.restartPolicyType)) {
+        return NextResponse.json({ error: "Invalid restart policy" }, { status: 400 });
+      }
+      if (settings.restartPolicyMaxRetries !== undefined
+        && (!Number.isInteger(settings.restartPolicyMaxRetries) || settings.restartPolicyMaxRetries < 0)) {
+        return NextResponse.json({ error: "Restart retries must be a non-negative integer" }, { status: 400 });
+      }
+
+      await railwayGraphql(
+        `mutation UpdateServiceInstance(
+          $serviceId: String!,
+          $environmentId: String!,
+          $input: ServiceInstanceUpdateInput!
+        ) {
+          serviceInstanceUpdate(serviceId: $serviceId, environmentId: $environmentId, input: $input)
+        }`,
+        { serviceId, environmentId, input: settings },
+      );
+      return NextResponse.json({ ok: true, message: "Service settings updated. Some changes apply on the next deployment." });
+    }
 
     if (action === "restart") {
       const details = await getServiceDetails(projectId, environmentId, serviceId);
