@@ -296,8 +296,8 @@ export async function recordBotCommandMetrics(
       await client.query(
         `INSERT INTO makuops_command_metrics
           (service_key, command_name, bucket_at, invocations, successes, failures,
-           total_duration_ms, max_duration_ms, duration_buckets)
-         VALUES ('makumakubotmini', $1, date_trunc('minute', NOW()), $2, $3, $4, $5, $6, $7::integer[])
+           total_duration_ms, max_duration_ms, duration_buckets, error_types)
+         VALUES ('makumakubotmini', $1, date_trunc('minute', NOW()), $2, $3, $4, $5, $6, $7::integer[], $8::jsonb)
          ON CONFLICT (service_key, command_name, bucket_at)
          DO UPDATE SET
            invocations = makuops_command_metrics.invocations + EXCLUDED.invocations,
