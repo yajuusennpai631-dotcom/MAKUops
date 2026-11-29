@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import { getBotMonitorDetails, getBotMonitorStatus } from "@/lib/audit";
+import { getBotCommandMonitorDetails, getBotMonitorDetails, getBotMonitorStatus } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -20,14 +20,16 @@ export async function GET(request: NextRequest) {
   }
 
   const requestedDays = Number(request.nextUrl.searchParams.get("days") ?? "7");
-  const days = requestedDays === 30 ? 30 : 7;
+  const commandDays = requestedDays === 1 || requestedDays === 30 ? requestedDays : 7;
+  const uptimeDays = commandDays === 30 ? 30 : 7;
 
   try {
-    const [status, details] = await Promise.all([
+    const [status, details, commandDetails] = await Promise.all([
       getBotMonitorStatus(),
-      getBotMonitorDetails(days),
+      getBotMonitorDetails(uptimeDays),
+      getBotCommandMonitorDetails(commandDays),
     ]);
-    return NextResponse.json({ ...status, details });
+    return NextResponse.json({ ...status, details, commandDetails });
   } catch {
     return NextResponse.json({ error: "監視データベースに接続できません" }, { status: 503 });
   }
