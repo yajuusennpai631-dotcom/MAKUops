@@ -30,3 +30,49 @@ button{font:inherit}
 .status-shell{min-height:100vh;background:#f5f6f8}.status-header{height:70px;background:#fff;border-bottom:1px solid var(--line);padding:0 max(calc((100vw - 900px)/2),25px);display:flex;align-items:center;justify-content:space-between}.public-badge{font-size:9px;letter-spacing:1px;color:#9298a2}.status-content{width:min(100% - 40px,780px);margin:58px auto}.status-overview{display:flex;align-items:center;gap:15px;margin-bottom:26px}.status-symbol{width:48px;height:48px;display:grid;place-items:center;border-radius:12px;background:#fff;color:var(--accent);border:1px solid var(--line)}.status-overview h1{font-size:22px;margin:5px 0 3px}.status-overview p{font-size:10px;color:#999faa;margin:0}.status-empty{background:#fff;border:1px solid var(--line);border-radius:12px;padding:55px 25px;text-align:center}.status-empty-icon{width:48px;height:48px;display:grid;place-items:center;margin:0 auto 14px;background:#f5f6f8;border-radius:50%;color:#9da3ad}.status-empty h2{font-size:14px;margin:0 0 8px}.status-empty p{font-size:10px;line-height:1.8;color:#9a9faa;max-width:420px;margin:0 auto}.status-note{font-size:10px;color:#9a9faa;display:flex;align-items:center;gap:8px;padding:17px 4px;border-bottom:1px solid var(--line)}.back-link{display:inline-flex;align-items:center;gap:7px;color:#8f95a0;font-size:10px;margin-top:21px}.back-link:hover{color:var(--accent)}.status-footer{text-align:center;color:#a9aeb7;font-size:9px;padding:25px}.status-footer strong{color:#7d838e;font-weight:600}
 @media(max-width:1100px){.sidebar{width:215px}.main-panel{margin-left:215px}.page-content{padding:28px 23px}.topbar{padding:0 23px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bottom-grid{grid-template-columns:1fr}.content-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.sidebar{position:static;width:auto;height:auto;padding:13px 16px;border-right:0;border-bottom:1px solid var(--line)}.sidebar-brand{padding:0}.workspace-label,.workspace-switch,.nav-label,.side-nav,.sidebar-bottom{display:none}.main-panel{margin-left:0}.topbar{height:49px;padding:0 17px}.topbar-actions{gap:12px}.live-indicator{display:none}.page-content{padding:23px 15px}.page-heading h1{font-size:24px}.metric-grid{gap:9px}.metric-card{padding:13px}.metric-value{font-size:23px}.content-grid{gap:10px}.service-panel,.activity-panel{padding:15px}.service-row{gap:8px}.service-name strong{font-size:10px}.response-time{width:40px}.bottom-grid{gap:9px}.dashboard-footer{flex-wrap:wrap}.dashboard-footer>span:nth-child(2){display:none}.login-card{padding:30px 24px}.login-copy{margin-top:39px}.status-header{padding:0 19px}.status-content{margin:35px auto}}
+
+
+.railway-page{min-height:100vh;background:var(--bg)}
+.railway-top{height:62px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(calc((100vw - 1180px)/2),24px)}
+.railway-back,.railway-refresh{display:inline-flex;align-items:center;gap:8px;color:#777e89;font-size:11px}
+.railway-refresh{border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 12px;cursor:pointer}
+.railway-refresh:disabled,.railway-actions button:disabled,.railway-deploy-buttons button:disabled,.railway-variable-row button:disabled,.railway-variable-form button:disabled{opacity:.5;cursor:not-allowed}
+.railway-content{max-width:1180px;margin:auto;padding:35px 24px 60px}
+.railway-title{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+.railway-title h1{font-size:27px;letter-spacing:-.7px;margin:7px 0 5px}
+.railway-title p{font-size:11px;color:#8b919c;margin:0}
+.railway-connected{display:flex;align-items:center;gap:7px;font-size:10px;color:#398d70;background:#eaf8f2;padding:7px 10px;border-radius:20px}
+.railway-connected i{width:6px;height:6px;background:#28a879;border-radius:50%}
+.railway-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:19px;margin-bottom:15px;box-shadow:var(--shadow)}
+.railway-card-heading{display:flex;align-items:center;justify-content:space-between;color:#9298a2}
+.railway-card-heading h2{font-size:13px;color:var(--text);margin:0 0 5px}
+.railway-card-heading p{font-size:10px;color:#9a9faa;margin:0}
+.railway-select-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:17px}
+.railway-select-grid label{display:grid;gap:7px;font-size:10px;color:#858b98}
+.railway-select-grid select,.railway-variable-form input{width:100%;height:38px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--text);padding:0 10px;font:inherit;font-size:11px;min-width:0}
+.railway-muted{font-size:10px;color:#9a9faa;margin:13px 0 0}
+.railway-alert{border-radius:8px;padding:11px 14px;font-size:11px;margin-bottom:13px}
+.railway-alert.error{background:#fff0ef;border:1px solid #f4d7d5;color:#b94f4a}
+.railway-alert.success{background:#eaf8f2;border:1px solid #d4eee3;color:#287d60}
+.railway-status{font-size:9px;color:#777e89;background:#f5f6f8;padding:6px 9px;border-radius:5px}
+.railway-deploy-summary{display:grid;grid-template-columns:1fr 1fr;gap:15px;padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:13px}
+.railway-deploy-summary div{display:grid;gap:5px}
+.railway-deploy-summary span{font-size:9px;color:#9a9faa}
+.railway-deploy-summary strong{font-size:12px;font-weight:600}
+.railway-actions,.railway-deploy-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.railway-actions button,.railway-deploy-buttons button,.railway-variable-row button,.railway-variable-form button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:#fff;color:#5d6470;border-radius:6px;padding:8px 11px;font-size:10px;cursor:pointer}
+.railway-actions button:hover,.railway-deploy-buttons button:hover,.railway-variable-row button:hover{border-color:#efaaa6;color:#d45e58}
+.railway-deploy-list{margin-top:15px}
+.railway-deploy-row{display:grid;grid-template-columns:minmax(130px,1fr) 65px minmax(0,1fr);align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f0f1f3}
+.railway-deploy-row>div:first-child{display:grid;gap:4px}
+.railway-deploy-row strong{font-size:10px}
+.railway-deploy-row small{font-size:9px;color:#9a9faa}
+.railway-deploy-row code,.railway-variable-row code{font-size:10px;color:#717885}
+.railway-deploy-buttons{justify-content:flex-end}
+.railway-deploy-buttons button{padding:6px 8px;font-size:9px}
+.railway-variable-list{margin-top:12px}
+.railway-variable-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid #f0f1f3}
+.railway-variable-row button{padding:5px 8px;color:#a45a58}
+.railway-variable-form{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(180px,1.3fr) auto;gap:8px;margin-top:15px}
+.railway-variable-form button{background:var(--accent);border-color:var(--accent);color:white;padding:0 13px}
+@media(max-width:700px){.railway-content{padding:24px 14px 40px}.railway-title{align-items:flex-start}.railway-title h1{font-size:23px}.railway-select-grid{grid-template-columns:1fr}.railway-deploy-row{grid-template-columns:1fr auto}.railway-deploy-buttons{grid-column:1/-1;justify-content:flex-start}.railway-variable-form{grid-template-columns:1fr}.railway-deploy-summary{grid-template-columns:1fr}}
