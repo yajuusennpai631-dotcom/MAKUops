@@ -10,6 +10,9 @@ type MonitorStatus = {
   guildCount: number | null;
   version: string | null;
   ageSeconds: number | null;
+  sampleSuccessRate24h: number | null;
+  sampleCount24h: number;
+  history: { connected: boolean; receivedAt: string }[];
 };
 
 const statusLabels = {
@@ -34,6 +37,9 @@ export default function MonitoringPanel() {
         guildCount: null,
         version: null,
         ageSeconds: null,
+        sampleSuccessRate24h: null,
+        sampleCount24h: 0,
+        history: [],
       });
     }
   }, []);
@@ -51,6 +57,11 @@ export default function MonitoringPanel() {
   const detail = data?.lastHeartbeatAt
     ? `Discord Gateway · ${data.guildCount ?? 0} サーバー · ${data.version || "version不明"} · 最終応答 ${lastSeen}`
     : "Discord Gateway · ハートビート待機中";
+  const ageLabel = data?.ageSeconds == null
+    ? "未受信"
+    : data.ageSeconds < 60
+      ? `${data.ageSeconds}秒前`
+      : `${Math.floor(data.ageSeconds / 60)}分前`;
 
   return (
     <div className="service-row">
@@ -58,6 +69,16 @@ export default function MonitoringPanel() {
       <div className="service-name"><strong>MAKUMAKUBOTmini</strong><small>{detail}</small></div>
       <span className={`status-unknown monitor-status monitor-${status}`}><i />{statusLabels[status]}</span>
       <span className="response-time">{data?.latencyMs == null ? "—" : data.latencyMs} ms</span>
+      <div className="monitor-details">
+        <span>最終受信: {ageLabel}</span>
+        <span>24時間サンプル正常率: {data?.sampleSuccessRate24h == null ? "—" : `${data.sampleSuccessRate24h}%`}</span>
+        <span>受信件数: {data?.sampleCount24h ?? 0}</span>
+      </div>
+      <div className="monitor-history" aria-label="直近24回の接続履歴">
+        {(data?.history ?? []).map((item, index) => (
+          <span key={`${item.receivedAt}-${index}`} className={item.connected ? "monitor-history-ok" : "monitor-history-fail"} title={new Date(item.receivedAt).toLocaleString("ja-JP")} />
+        ))}
+      </div>
     </div>
   );
 }
