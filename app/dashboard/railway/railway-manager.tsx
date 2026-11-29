@@ -59,6 +59,16 @@ type ServiceSettings = {
   restartPolicyMaxRetries: number;
 };
 type LogEntry = { timestamp: string; message: string; severity: string | null };
+type AuditEntry = {
+  id: string;
+  actorDiscordId: string;
+  serviceName: string | null;
+  action: string;
+  targetId: string | null;
+  summary: string;
+  success: boolean;
+  createdAt: string;
+};
 
 const emptySettings: ServiceSettings = {
   buildCommand: "",
@@ -91,6 +101,9 @@ export default function RailwayManager() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState("");
+  const [history, setHistory] = useState<AuditEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const selectedService = useMemo(
     () => project?.services.find((service) => service.id === serviceId),
@@ -193,10 +206,31 @@ export default function RailwayManager() {
     }
   }, [projectId, environmentId, serviceId, logDeploymentId, logKind]);
 
+  const loadHistory = useCallback(async () => {
+    if (!projectId) {
+      setHistory([]);
+      return;
+    }
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const response = await fetch(`/api/railway/history?projectId=${encodeURIComponent(projectId)}`, { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "操作履歴を取得できません");
+      setHistory(result.history ?? []);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : "操作履歴を取得できません");
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [projectId]);
+
   useEffect(() => { void loadProjects(); }, [loadProjects]);
   useEffect(() => { if (projectId) void loadProject(projectId); }, [projectId, loadProject]);
   useEffect(() => { if (projectId && environmentId && serviceId) void loadDetails(); }, [projectId, environmentId, serviceId, loadDetails]);
   useEffect(() => { void loadLogs(); }, [loadLogs]);
+  useEffect(() => { void loadHistory(); }, [loadHistory]);
 
   async function runAction(action: string, extra: Record<string, unknown> = {}) {
     if (!projectId || !environmentId || !serviceId) return;
@@ -223,13 +257,14 @@ export default function RailwayManager() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "操作に失敗しました");
-      setNotice(result.message || "操作を受け付けました");
+      setNotice([result.message || "操作を受け付けました", result.auditWarning].filter(Boolean).join(" "));
       setVariableValue("");
       if (action === "service-rename") {
         await loadProject(projectId);
       } else {
         await loadDetails();
       }
+      await loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "操作に失敗しました");
     } finally {
@@ -257,11 +292,12 @@ export default function RailwayManager() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "サービス削除に失敗しました");
-      setNotice(result.message || "サービスを削除しました");
+      setNotice([result.message || "サービスを削除しました", result.auditWarning].filter(Boolean).join(" "));
       setDeleteConfirmation("");
       setServiceId("");
       setDetails(null);
       await loadProject(projectId);
+      await loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : "サービス削除に失敗しました");
     } finally {
@@ -355,6 +391,21 @@ export default function RailwayManager() {
                 <input value={variableValue} onChange={(event) => setVariableValue(event.target.value)} placeholder="値（保存後は再表示されません）" maxLength={8192} />
                 <button disabled={busy || !variableName || !variableValue} onClick={() => void runAction("variable-upsert", { name: variableName, value: variableValue })}><Plus size={15} /> 保存</button>
               </div>
+            </section>
+
+            <section className="railway-card">
+              <div className="railway-card-heading"><div><h2>操作履歴</h2><p>このプロジェクトの直近100件。実行者・対象・結果を記録します。</p></div><Clock3 size={18} /></div>
+              {historyError && <div className="railway-alert error">{historyError}</div>}
+              <div className="railway-history-list">
+                {historyLoading ? <p className="railway-muted">履歴を取得中...</p> : history.length ? history.map((entry) => (
+                  <div className="railway-history-row" key={entry.id}>
+                    <div className="railway-history-status"><span className={entry.success ? "success" : "failed"}>{entry.success ? "成功" : "失敗"}</span></div>
+                    <div className="railway-history-main"><strong>{entry.summary}</strong><small>{entry.serviceName ?? entry.serviceId} · {entry.action} · Discord ID {entry.actorDiscordId}</small></div>
+                    <time>{new Date(entry.createdAt).toLocaleString("ja-JP")}</time>
+                  </div>
+                )) : <p className="railway-muted">操作履歴はまだありません。</p>}
+              </div>
+              <div className="railway-actions"><button onClick={() => void loadHistory()} disabled={historyLoading}><RefreshCw size={14} /> 履歴を更新</button></div>
             </section>
 
             <section className="railway-card railway-danger-card">
