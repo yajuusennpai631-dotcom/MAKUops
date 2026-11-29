@@ -101,3 +101,15 @@ button{font:inherit}
 .railway-delete-button{display:inline-flex;align-items:center;gap:7px;margin-top:11px;border:1px solid #e8b9b6;border-radius:6px;background:#fff5f4;color:#b84d48;padding:9px 12px;font-size:10px;cursor:pointer}
 .railway-delete-button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:700px){.railway-settings-grid{grid-template-columns:1fr}.railway-log-controls{align-items:stretch;flex-direction:column}.railway-log-line{grid-template-columns:65px 38px minmax(0,1fr);gap:6px;font-size:9px}}
+
+.railway-history-list{margin:15px 0 12px}
+.railway-history-row{display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #f0f1f3}
+.railway-history-status span{display:inline-flex;align-items:center;border-radius:5px;padding:5px 7px;font-size:9px}
+.railway-history-status .success{background:#eaf8f2;color:#398d70}
+.railway-history-status .failed{background:#fff0ef;color:#b94f4a}
+.railway-history-main{min-width:0}
+.railway-history-main strong,.railway-history-main small{display:block;overflow-wrap:anywhere}
+.railway-history-main strong{font-size:11px;font-weight:600}
+.railway-history-main small{font-size:9px;color:#9a9faa;margin-top:4px}
+.railway-history-row time{font-size:9px;color:#9a9faa;white-space:nowrap}
+@media(max-width:700px){.railway-history-row{grid-template-columns:48px minmax(0,1fr)}.railway-history-row time{grid-column:2}}
