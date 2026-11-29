@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bot } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Bot } from "lucide-react";
 
 type MonitorStatus = {
   status: "online" | "offline" | "unknown";
@@ -82,6 +83,7 @@ export default function MonitoringPanel() {
       </div>
       <span className={`status-unknown monitor-status monitor-${status}`}><i />{statusLabels[status]}</span>
       <span className="response-time">{data?.latencyMs == null ? "—" : data.latencyMs} ms</span>
+      <Link href="/dashboard/monitoring/makumakubotmini" className="monitor-detail-link" aria-label="詳細監視を開く"><ArrowUpRight size={15} /></Link>
     </div>
   );
 }
