@@ -58,6 +58,17 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "redeploy") {
+      if (deploymentId) {
+        const details = await getServiceDetails(projectId, environmentId, serviceId);
+        if (!details.deployments.some((deployment) => deployment.id === deploymentId && deployment.canRedeploy)) {
+          return NextResponse.json({ error: "This deployment cannot be redeployed" }, { status: 409 });
+        }
+        const data = await railwayGraphql<{ deploymentRedeploy: { id: string } }>(
+          `mutation RedeployDeployment($id: String!) { deploymentRedeploy(id: $id) { id } }`,
+          { id: deploymentId },
+        );
+        return NextResponse.json({ ok: true, deploymentId: data.deploymentRedeploy.id });
+      }
       const data = await railwayGraphql<{ serviceInstanceRedeploy: string }>(
         `mutation RedeployService($serviceId: String!, $environmentId: String!) {
           serviceInstanceRedeploy(serviceId: $serviceId, environmentId: $environmentId)
@@ -65,6 +76,29 @@ export async function POST(request: NextRequest) {
         { serviceId, environmentId },
       );
       return NextResponse.json({ ok: true, deploymentId: data.serviceInstanceRedeploy });
+    }
+
+    if (action === "stop" || action === "cancel") {
+      if (!deploymentId) {
+        return NextResponse.json({ error: "Deployment ID is required" }, { status: 400 });
+      }
+      const details = await getServiceDetails(projectId, environmentId, serviceId);
+      const deployment = details.deployments.find((item) => item.id === deploymentId);
+      if (!deployment) {
+        return NextResponse.json({ error: "Deployment does not belong to this service" }, { status: 404 });
+      }
+      if (action === "stop" && deployment.status !== "SUCCESS") {
+        return NextResponse.json({ error: "Only a running deployment can be stopped" }, { status: 409 });
+      }
+      if (action === "cancel" && !["BUILDING", "DEPLOYING", "QUEUED", "WAITING", "INITIALIZING"].includes(deployment.status)) {
+        return NextResponse.json({ error: "This deployment cannot be cancelled" }, { status: 409 });
+      }
+      const mutation = action === "stop" ? "deploymentStop" : "deploymentCancel";
+      await railwayGraphql(
+        `mutation DeploymentAction($id: String!) { ${mutation}(id: $id) }`,
+        { id: deploymentId },
+      );
+      return NextResponse.json({ ok: true, message: action === "stop" ? "Deployment stop requested" : "Deployment cancellation requested" });
     }
 
     if (action === "rollback") {
