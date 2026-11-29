@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 function validToken(request: NextRequest) {
   const expected = process.env.MAKUMAKUBOT_HEARTBEAT_TOKEN ?? "";
-  const supplied = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const supplied = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (!expected || !supplied) return false;
   const expectedBuffer = Buffer.from(expected);
   const suppliedBuffer = Buffer.from(supplied);
