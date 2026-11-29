@@ -520,7 +520,7 @@ export async function getBotMonitorDetails(days: 7 | 30) {
     successCount: Number(item.successful),
     upSeconds: Number(item.upSeconds),
     durationSeconds: Number(item.durationSeconds),
-    successRate: item.rate === null ? null : Number(item.rate),
+    uptimeRate: item.rate === null ? null : Number(item.rate),
   }));
   const measuredSeconds = daily.reduce((sum, item) => sum + item.durationSeconds, 0);
   const uptimeSeconds = daily.reduce((sum, item) => sum + item.upSeconds, 0);
@@ -554,7 +554,7 @@ export async function getBotMonitorDetails(days: 7 | 30) {
       : [`過去${days}日間の障害イベントはありません。Heartbeatが未受信の場合、稼働率はまだ評価できません。`];
   return {
     days,
-    successRate,
+    uptimeRate: successRate,
     sampleCount: total,
     averageLatencyMs: current.averageLatency === null ? null : Math.round(Number(current.averageLatency)),
     maxLatencyMs: current.maxLatency === null ? null : Number(current.maxLatency),
