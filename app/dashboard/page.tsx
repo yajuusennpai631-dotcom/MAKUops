@@ -72,7 +72,7 @@ export default async function DashboardPage() {
             <div className="heading-actions"><span className="updated-label"><Clock3 size={14} /> 接続設定待ち</span></div>
           </div>
 
-          <div className="notice-banner"><div className="notice-icon"><TriangleAlert size={18} /></div><div><strong>初期セットアップが必要です</strong><p>現在はダッシュボードの初期画面です。Railway・Uptime Kuma・GitHubを接続すると実データが表示されます。</p></div></div>
+          <div className="notice-banner"><div className="notice-icon"><TriangleAlert size={18} /></div><div><strong>外部連携のセットアップ</strong><p>Railwayの操作はRailway Managerから利用できます。Uptime Kuma・GitHubを接続すると、監視・コード解析の情報も表示されます。</p></div></div>
 
           <div className="metric-grid">
             <article className="metric-card"><div className="metric-top"><span>監視サービス</span><Server size={17} /></div><div className="metric-value">— <small>/ 0</small></div><div className="metric-foot"><span className="neutral-dot" /> 監視先が未登録です</div></article>
@@ -100,7 +100,7 @@ export default async function DashboardPage() {
           </div>
 
           <div className="bottom-grid">
-            <Link href="/dashboard/railway" className="panel-card integration-card" id="railway"><div className="integration-icon railway-icon"><Boxes size={19} /></div><div className="integration-copy"><h3>Railway Manager</h3><p>デプロイ・ログ・サービス状態を一元管理</p></div><span className="connection-pending">接続済み</span></Link>
+            <Link href="/dashboard/railway" className="panel-card integration-card" id="railway"><div className="integration-icon railway-icon"><Boxes size={19} /></div><div className="integration-copy"><h3>Railway Manager</h3><p>デプロイ・ログ・サービス状態を一元管理</p></div><span className="connection-pending">設定済み</span></Link>
             <section className="panel-card integration-card" id="analyzer"><div className="integration-icon github-icon"><Github size={19} /></div><div className="integration-copy"><h3>Code Analyzer</h3><p>GitHubリポジトリのコードを解析</p></div><span className="connection-pending">未接続</span></section>
             <section className="panel-card integration-card" id="ai-operations"><div className="integration-icon ai-icon"><ShieldCheck size={19} /></div><div className="integration-copy"><h3>AI Operations</h3><p>ログ要約・異常原因の分析を支援</p></div><span className="connection-pending">未接続</span></section>
           </div>
