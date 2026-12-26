@@ -38,7 +38,7 @@ function getPool() {
   if (!globalForPool.makuopsAuditPool) {
     globalForPool.makuopsAuditPool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      max: 5,
+      max: 3,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
@@ -284,13 +284,14 @@ export async function recordBotCommandMetrics(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    for (const name of registeredCommands) {
+    if (registeredCommands.length > 0) {
+      // One bulk upsert instead of one query per command (560+/minute).
       await client.query(
         `INSERT INTO makuops_command_registry (service_key, command_name)
-         VALUES ('makumakubotmini', $1)
+         SELECT 'makumakubotmini', unnest($1::text[])
          ON CONFLICT (service_key, command_name)
          DO UPDATE SET last_seen_at = NOW()`,
-        [name],
+        [registeredCommands],
       );
     }
     for (const metric of metrics) {

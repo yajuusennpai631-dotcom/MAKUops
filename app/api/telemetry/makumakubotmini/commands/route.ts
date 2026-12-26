@@ -29,8 +29,10 @@ export async function POST(request: NextRequest) {
   if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
 
   const data = body as Record<string, unknown>;
-  if (!Array.isArray(data.registered_commands) || data.registered_commands.length > 500 ||
-      !Array.isArray(data.metrics) || data.metrics.length > 500) {
+  // Makumabot registers 560+ commands (slash subcommands + text commands);
+  // the old 500 cap rejected every batch with 400. Keep headroom for growth.
+  if (!Array.isArray(data.registered_commands) || data.registered_commands.length > 2000 ||
+      !Array.isArray(data.metrics) || data.metrics.length > 2000) {
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
   }
 
