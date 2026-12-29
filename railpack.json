@@ -1,0 +1,1 @@
+{"$schema":"https://railpack.com","deploy":{"startCommand":"HOSTNAME=0.0.0.0 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 UV_THREADPOOL_SIZE=2 node --optimize-for-size --max-old-space-size=96 --max-semi-space-size=2 .next/standalone/server.js"}}
