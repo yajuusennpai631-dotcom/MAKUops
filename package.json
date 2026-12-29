@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 UV_THREADPOOL_SIZE=2 NODE_OPTIONS='--max-old-space-size=96 --max-semi-space-size=2' next start",
+    "build": "next build && cp -r .next/static .next/standalone/.next/static",
+    "start": "HOSTNAME=0.0.0.0 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=65536 UV_THREADPOOL_SIZE=2 node --optimize-for-size --max-old-space-size=96 --max-semi-space-size=2 .next/standalone/server.js",
     "lint": "eslint ."
   },
   "dependencies": {
